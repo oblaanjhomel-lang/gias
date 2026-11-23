@@ -30,6 +30,7 @@ const tabs: { key: PartnerReportTab; label: string }[] = [
 
 const hosted = computed(() => interns.value.filter((i) => i.status === 'active').length)
 const completed = computed(() => interns.value.filter((i) => i.status === 'completed').length)
+const reopenedInterns = computed(() => interns.value.filter((i) => i.reopened !== null))
 
 async function loadReports(): Promise<void> {
   const result = await partnerApi.listReports(tab.value, page.value)
@@ -128,6 +129,19 @@ const th = 'px-4 py-2.5 font-medium'
         <dd class="font-mono text-2xl font-medium text-ink">{{ completed }}</dd>
       </div>
     </dl>
+
+    <!-- Revision R3: interns reopened for corrections are visible again until they close -->
+    <ul v-if="reopenedInterns.length" class="space-y-2" aria-label="Reopened for corrections">
+      <li
+        v-for="intern in reopenedInterns"
+        :key="intern.id"
+        class="rounded-md border-l-[3px] border-accent bg-accent/10 px-4 py-3 text-sm text-ink"
+      >
+        <span class="font-medium">{{ intern.intern.name }}:</span>
+        Reopened<template v-if="intern.reopened?.by"> by {{ intern.reopened.by }}</template> for
+        corrections: {{ intern.reopened?.reason }}.
+      </li>
+    </ul>
 
     <!-- Reports -->
     <section :class="card" aria-label="Weekly reports">

@@ -32,7 +32,10 @@ class DeploymentMonitoringService
 {
     private const PER_PAGE = 15;
 
-    public function __construct(private readonly WeeklyReportService $reports) {}
+    public function __construct(
+        private readonly WeeklyReportService $reports,
+        private readonly DeploymentClosureService $closure,
+    ) {}
 
     /** Reference dates before this (Y-m-d, exclusive) are overdue. */
     public static function overdueCutoff(): string
@@ -86,6 +89,7 @@ class DeploymentMonitoringService
 
         $status = match (true) {
             $deployment->status === DeploymentStatus::Completed => 'completed',
+            $deployment->status === DeploymentStatus::Closed => 'closed',
             $deployment->status === DeploymentStatus::Withdrawn => 'withdrawn',
             $isOverdue => 'overdue',
             default => 'active',
@@ -139,12 +143,13 @@ class DeploymentMonitoringService
             'active' => $query->where('status', DeploymentStatus::Active),
             'overdue' => $this->whereOverdue($query),
             'completed' => $query->where('status', DeploymentStatus::Completed),
+            'closed' => $query->where('status', DeploymentStatus::Closed),
             'withdrawn' => $query->where('status', DeploymentStatus::Withdrawn),
             default => null,
         };
 
         $page = $query
-            ->orderByRaw("case deployments.status when 'active' then 0 when 'completed' then 1 else 2 end")
+            ->orderByRaw("case deployments.status when 'active' then 0 when 'completed' then 1 when 'closed' then 2 else 3 end")
             ->orderBy(DB::table('students')
                 ->join('users', 'users.id', '=', 'students.user_id')
                 ->whereColumn('students.id', 'deployments.student_id')
@@ -168,13 +173,14 @@ class DeploymentMonitoringService
             'industryPartner.user',
             'weeklyReports' => fn ($q) => $q->orderBy('week_number')->with('signedBy'),
             'completedBy',
+            'statusEvents.actor',
         ]);
 
         return ['deployment' => $deployment, 'progress' => $this->progress($deployment)];
     }
 
     /**
-     * @return array{active: int, overdue: int, completed: int, withdrawn: int, reports_awaiting_signature: int, average_percent: float|null}
+     * @return array{active: int, overdue: int, completed: int, closed: int, withdrawn: int, reports_awaiting_signature: int, average_percent: float|null}
      */
     public function summary(User $viewer): array
     {
@@ -187,6 +193,7 @@ class DeploymentMonitoringService
             'active' => $active->count(),
             'overdue' => $this->whereOverdue($this->inScope($viewer))->count(),
             'completed' => $this->inScope($viewer)->where('status', DeploymentStatus::Completed)->count(),
+            'closed' => $this->inScope($viewer)->where('status', DeploymentStatus::Closed)->count(),
             'withdrawn' => $this->inScope($viewer)->where('status', DeploymentStatus::Withdrawn)->count(),
             'reports_awaiting_signature' => WeeklyReport::query()
                 ->where('status', WeeklyReportStatus::Submitted)
@@ -200,7 +207,7 @@ class DeploymentMonitoringService
      * Complete an ACTIVE deployment once signed hours meet the program's requirement and
      * (gias.evaluation.require_final_for_completion) its FINAL evaluation is reviewed.
      * Otherwise 422, unless an ADMIN forces it with a reason.
-     * Returns the completed deployment's detail.
+     * Then runs the automatic-close check (after commit). Returns the deployment's detail.
      *
      * @return array{deployment: Deployment, progress: array<string, mixed>}
      */
@@ -248,7 +255,29 @@ class DeploymentMonitoringService
             return $locked;
         });
 
-        return $this->detail($completed);
+        $this->closure->check($completed, DeploymentClosureService::TRIGGER_DEPLOYMENT_COMPLETED, $actor);
+
+        return $this->detail($completed->refresh());
+    }
+
+    /**
+     * Revision R3: reopen a closed deployment for corrections (reason required). Returns the detail.
+     *
+     * @return array{deployment: Deployment, progress: array<string, mixed>}
+     */
+    public function reopen(User $actor, Deployment $deployment, string $reason): array
+    {
+        return $this->detail($this->closure->reopen($actor, $deployment, $reason)->refresh());
+    }
+
+    /**
+     * Revision R3: close a completed deployment whose four conditions already hold. Returns the detail.
+     *
+     * @return array{deployment: Deployment, progress: array<string, mixed>}
+     */
+    public function closeNow(User $actor, Deployment $deployment): array
+    {
+        return $this->detail($this->closure->closeNow($actor, $deployment)->refresh());
     }
 
     // Student
@@ -272,6 +301,7 @@ class DeploymentMonitoringService
 
         $deployment->load([
             'industryPartner',
+            'statusEvents.actor',
             'student.user.program',
             'weeklyReports' => fn ($q) => $q->orderBy('week_number'),
         ]);
@@ -304,7 +334,7 @@ class DeploymentMonitoringService
         return $this->withProgress(Deployment::query())
             ->where('industry_partner_id', $profileId)
             ->whereIn('status', [DeploymentStatus::Active, DeploymentStatus::Completed])
-            ->with('student.user.program')
+            ->with(['student.user.program', 'statusEvents.actor'])
             ->orderByRaw("case status when 'active' then 0 else 1 end")
             ->orderBy('start_date')
             ->get()

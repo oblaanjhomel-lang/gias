@@ -21,7 +21,10 @@ class DashboardService
     /** Open slots of a partner row aliased "ip" (never negative). */
     private const OPEN_SLOTS_SQL = "greatest(ip.intern_slots - (select count(*) from deployments x where x.industry_partner_id = ip.id and x.status = 'active'), 0)";
 
-    public function __construct(private readonly DeploymentMonitoringService $monitoring) {}
+    public function __construct(
+        private readonly DeploymentMonitoringService $monitoring,
+        private readonly AssessmentStatusService $assessmentStatus,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -118,7 +121,7 @@ class DashboardService
             ->where('u.role', UserRole::Student->value)->where('u.status', UserStatus::Active->value)
             ->where('u.program_id', $programId)
             ->whereNotExists(fn (QueryBuilder $q) => $q->from('deployments as d')->whereColumn('d.student_id', 's.id')
-                ->whereIn('d.status', [DeploymentStatus::Active->value, DeploymentStatus::Completed->value]))
+                ->whereIn('d.status', [DeploymentStatus::Active->value, DeploymentStatus::Completed->value, DeploymentStatus::Closed->value]))
             ->count();
 
         $byPartner = DB::table('deployments as d')
@@ -143,6 +146,7 @@ class DashboardService
         $toReview = DB::table('evaluations')->where('status', 'submitted')->whereIn('deployment_id', $scopeIds)->count();
         $activeInterns = (int) $byPartner->sum('interns');
         $overdue = $overdueByPartner->sum();
+        $assessments = $this->assessmentStatus->programSummary((int) $programId);
 
         return [
             'role' => 'coordinator',
@@ -152,6 +156,7 @@ class DashboardService
                 'open_slots' => $openSlots,
                 'overdue_interns' => $overdue,
                 'unplaced_students' => $unplaced,
+                'not_yet_assessed' => $assessments['students_not_ready'],
             ],
             'interns_by_partner' => $rows,
             'queue' => [
@@ -159,6 +164,8 @@ class DashboardService
                 'overdue_interns' => $overdue,
                 'unplaced_students' => $unplaced,
                 'evaluations_to_review' => $toReview,
+                'publish_skills_test' => ! $assessments['skills_published'],
+                'publish_personality_test' => ! $assessments['personality_published'],
             ],
         ];
     }
@@ -228,7 +235,7 @@ class DashboardService
     private function student(User $user): array
     {
         $deployment = $user->student?->deployments()
-            ->whereIn('status', [DeploymentStatus::Active, DeploymentStatus::Completed])
+            ->whereIn('status', [DeploymentStatus::Active, DeploymentStatus::Completed, DeploymentStatus::Closed])
             ->orderByRaw("case when status = 'active' then 0 else 1 end")
             ->orderByDesc('start_date')
             ->with(['industryPartner', 'weeklyReports' => fn ($q) => $q->orderBy('week_number'), 'final'])

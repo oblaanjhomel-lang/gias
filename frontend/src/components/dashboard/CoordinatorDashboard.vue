@@ -27,6 +27,26 @@ const partners = computed(() => props.data.interns_by_partner.filter((r) => !r.u
 const unplaced = computed(() => props.data.interns_by_partner.find((r) => r.unplaced)?.interns ?? 0)
 
 const actions = computed(() => [
+  ...(props.data.queue.publish_skills_test
+    ? [
+        {
+          label: 'Publish your skills test',
+          detail: 'Students can’t be placed without it',
+          count: 1,
+          to: '/coordinator/assessments',
+        },
+      ]
+    : []),
+  ...(props.data.queue.publish_personality_test
+    ? [
+        {
+          label: 'Publish your personality test',
+          detail: 'Students can’t be placed without it',
+          count: 1,
+          to: '/coordinator/assessments',
+        },
+      ]
+    : []),
   {
     label: 'Student approvals',
     detail: 'Accounts waiting for you',
@@ -72,6 +92,16 @@ const actions = computed(() => [
         label="Partner slots open"
         :value="data.stats.open_slots"
         note="Across active partners"
+      />
+      <StatCard
+        label="Not yet assessed"
+        :value="data.stats.not_yet_assessed"
+        :note="
+          data.stats.not_yet_assessed > 0
+            ? 'Haven’t submitted both assessments'
+            : 'Every student is assessed'
+        "
+        :tone="data.stats.not_yet_assessed > 0 ? 'warn' : 'ok'"
       />
       <StatCard
         label="Overdue reports"

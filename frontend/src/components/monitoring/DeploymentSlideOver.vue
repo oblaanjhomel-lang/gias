@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
+import * as monitoringApi from '@/api/monitoring'
 import DailyHoursGrid from '@/components/monitoring/DailyHoursGrid.vue'
 import HoursBar from '@/components/monitoring/HoursBar.vue'
 import ReportStatusPill from '@/components/monitoring/ReportStatusPill.vue'
 import { useDialog } from '@/composables/useDialog'
 import { formatDate, formatHours, formatPeriod } from '@/lib/format'
 import { useMonitoringStore } from '@/stores/monitoring'
+import type { CloseCheck, StatusEventTrigger, WeeklyReport } from '@/types/monitoring'
 
-/** Right-side panel for one deployment: progress, reports, complete / withdraw. Mount with v-if. */
+/**
+ * Right-side panel for one deployment: progress, reports, history; complete / withdraw (active),
+ * closing checklist + close now + unlock (completed), reopen (closed). Mount with v-if.
+ */
 defineProps<{ isAdmin: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
@@ -17,7 +22,14 @@ const panel = ref<HTMLElement | null>(null)
 
 const d = computed(() => store.detail)
 const isActive = computed(() => d.value?.status === 'active')
+const isCompleted = computed(() => d.value?.status === 'completed')
+const isClosed = computed(() => d.value?.status === 'closed')
 const missing = computed(() => d.value?.progress.missing_hours ?? 0)
+const events = computed(() => d.value?.status_events ?? [])
+/** Signed reports may be unlocked only on a completed deployment that has been reopened. */
+const canUnlock = computed(
+  () => isCompleted.value && events.value.some((e) => e.type === 'reopened'),
+)
 
 const expanded = ref<Set<number>>(new Set())
 function toggle(id: number): void {
@@ -27,37 +39,110 @@ function toggle(id: number): void {
   expanded.value = next
 }
 
+// Closing checklist (completed deployments)
+const closeCheck = ref<CloseCheck | null>(null)
+watch(
+  () => store.detail,
+  async (detail) => {
+    closeCheck.value = null
+    if (detail?.status !== 'completed') return
+    try {
+      const check = await monitoringApi.closeCheck(detail.id)
+      if (store.detail?.id === detail.id) closeCheck.value = check
+    } catch {
+      // The checklist is informative; "Close now" re-checks on the server.
+    }
+  },
+  { immediate: true },
+)
+
 // Inline confirmations (kept inside this dialog rather than stacking a second one)
-type Confirm = 'complete' | 'force' | 'withdraw' | null
+type Confirm = 'complete' | 'force' | 'withdraw' | 'reopen' | 'closeNow' | 'unlock' | null
 const confirming = ref<Confirm>(null)
 const reason = ref('')
+const unlockTarget = ref<WeeklyReport | null>(null)
 const actionError = ref<string | null>(null)
 const confirmButton = ref<HTMLButtonElement | null>(null)
+/** Revision R2: completing would also close it (warn first). */
+const closesOnComplete = ref(false)
+const needsText = computed(() => ['force', 'reopen', 'unlock'].includes(confirming.value ?? ''))
 
-async function ask(kind: Confirm): Promise<void> {
+const TRIGGER_TEXT: Record<StatusEventTrigger, string> = {
+  report_signed: 'closed when the last weekly report was countersigned',
+  report_returned: 'closed when the last pending weekly report was returned',
+  evaluation_reviewed: 'closed when the final evaluation was reviewed',
+  deployment_completed: 'closed when the deployment was marked completed',
+  manual_close: 'closed with “Close now”',
+  reopen: 'reopened for corrections',
+}
+
+async function ask(kind: Confirm, report: WeeklyReport | null = null): Promise<void> {
   confirming.value = kind
+  unlockTarget.value = report
   reason.value = ''
   actionError.value = null
+  closesOnComplete.value = false
+  if (kind === 'complete' && d.value) {
+    try {
+      closesOnComplete.value = (await monitoringApi.completionCloseImpact(d.value.id)).would_close
+    } catch {
+      // The preview is advisory; completing still works.
+    }
+  }
   await nextTick()
-  if (kind === 'force') document.getElementById(`${uid}-reason`)?.focus()
+  if (needsText.value) document.getElementById(`${uid}-reason`)?.focus()
   else confirmButton.value?.focus()
 }
 
 async function confirm(): Promise<void> {
   actionError.value = null
-  if (confirming.value === 'force' && reason.value.trim().length < 10) {
-    actionError.value = 'Give a reason of at least 10 characters.'
+  const text = reason.value.trim()
+  if (needsText.value && (text.length < 10 || text.length > 500)) {
+    actionError.value =
+      confirming.value === 'unlock'
+        ? 'Write a note of 10–500 characters so the intern knows what to correct.'
+        : 'Give a reason of 10–500 characters.'
+    document.getElementById(`${uid}-reason`)?.focus()
     return
   }
-  const error =
-    confirming.value === 'withdraw'
-      ? await store.withdraw()
-      : await store.complete(
-          confirming.value === 'force' ? { force: true, note: reason.value.trim() } : {},
-        )
+  let error: string | null
+  switch (confirming.value) {
+    case 'withdraw':
+      error = await store.withdraw()
+      break
+    case 'reopen':
+      error = await store.reopen(text)
+      break
+    case 'closeNow':
+      error = await store.closeNow()
+      break
+    case 'unlock':
+      error = unlockTarget.value ? await store.unlockReport(unlockTarget.value.id, text) : null
+      break
+    default:
+      error = await store.complete(confirming.value === 'force' ? { force: true, note: text } : {})
+  }
   if (error) actionError.value = error
   else confirming.value = null
 }
+
+const confirmLabel = computed(() => {
+  if (store.working) return 'Working…'
+  switch (confirming.value) {
+    case 'withdraw':
+      return 'Withdraw placement'
+    case 'reopen':
+      return 'Reopen deployment'
+    case 'closeNow':
+      return 'Close now'
+    case 'unlock':
+      return 'Unlock for correction'
+    default:
+      return confirming.value === 'complete' && closesOnComplete.value
+        ? 'Mark completed and close'
+        : 'Mark completed'
+  }
+})
 
 useDialog(panel, {
   onClose: () => {
@@ -66,6 +151,7 @@ useDialog(panel, {
 })
 
 const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70 uppercase'
+const notice = 'rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 text-sm text-ink'
 </script>
 
 <template>
@@ -86,6 +172,16 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
             <p v-if="d" class="font-mono text-[11px] text-ink/70 uppercase">
               {{ d.student.program?.code ?? '—' }} · {{ d.student.student_number }}
             </p>
+            <span
+              v-if="isClosed"
+              class="mt-1 inline-block rounded-full bg-ink/75 px-2 py-0.5 text-xs font-medium text-white"
+              >Closed</span
+            >
+            <span
+              v-else-if="d?.reopened"
+              class="mt-1 inline-block rounded-full bg-accent/20 px-2 py-0.5 text-xs font-medium text-accent-ink"
+              >Reopened</span
+            >
           </div>
           <button
             type="button"
@@ -100,6 +196,11 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
         <p v-if="store.loadingDetail" class="px-5 py-8 text-sm text-ink/70">Loading…</p>
 
         <div v-else-if="d" class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          <p v-if="d.reopened" :class="notice">
+            Reopened<template v-if="d.reopened.by"> by {{ d.reopened.by }}</template> for
+            corrections: {{ d.reopened.reason }}
+          </p>
+
           <section>
             <h3 :class="label">Host training establishment</h3>
             <p class="mt-0.5 font-medium text-ink">{{ d.partner.company_name }}</p>
@@ -120,7 +221,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
             <p v-if="d.progress.is_overdue" class="mt-2 text-sm text-accent-ink">
               No report in over 14 days.
             </p>
-            <p v-if="d.status === 'completed'" class="mt-2 text-sm text-brand">
+            <p v-if="isCompleted || isClosed" class="mt-2 text-sm text-brand">
               Completed {{ d.completed_at ? formatDate(d.completed_at) : ''
               }}<template v-if="d.completed_by"> by {{ d.completed_by }}</template
               >.
@@ -129,6 +230,56 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
               >
             </p>
             <p v-if="d.status === 'withdrawn'" class="mt-2 text-sm text-ink/75">Withdrawn.</p>
+          </section>
+
+          <!-- Revision R3: closing conditions (completed deployments) -->
+          <section v-if="isCompleted && closeCheck">
+            <h3 :class="label">Closing conditions</h3>
+            <ul class="mt-1 space-y-1">
+              <li
+                v-for="condition in closeCheck.conditions"
+                :key="condition.key"
+                class="flex items-start gap-2 text-sm"
+              >
+                <span
+                  aria-hidden="true"
+                  class="mt-0.5 w-4 shrink-0 text-center font-medium"
+                  :class="condition.met ? 'text-brand' : 'text-red-700'"
+                  >{{ condition.met ? '✓' : '✕' }}</span
+                >
+                <span class="text-ink">
+                  <span class="sr-only">{{ condition.met ? 'Met:' : 'Not met:' }}</span>
+                  {{ condition.detail }}
+                </span>
+              </li>
+            </ul>
+            <p class="mt-1 text-xs text-ink/70">
+              It closes by itself when the last condition is met; “Close now” closes it when they
+              all already hold.
+            </p>
+          </section>
+
+          <!-- Revision R3: close / reopen history -->
+          <section v-if="events.length">
+            <h3 :class="label">History</h3>
+            <ol class="mt-1 space-y-2 border-l-2 border-ink/10 pl-3">
+              <li v-for="event in events" :key="event.id" class="text-sm">
+                <p class="text-ink">
+                  <span
+                    class="font-medium"
+                    :class="event.type === 'reopened' ? 'text-accent-ink' : 'text-ink'"
+                    >{{ event.type === 'reopened' ? 'Reopened' : 'Closed' }}</span
+                  >
+                  · {{ formatDate(event.at) }}
+                </p>
+                <p class="text-xs text-ink/75">
+                  {{ TRIGGER_TEXT[event.trigger]
+                  }}<template v-if="event.actor"> by {{ event.actor }}</template
+                  >.
+                  <span v-if="event.reason" class="block">Reason: {{ event.reason }}</span>
+                </p>
+              </li>
+            </ol>
           </section>
 
           <section>
@@ -161,6 +312,14 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                   <p v-if="report.return_note" class="mt-2 text-xs text-accent-ink">
                     Return note: {{ report.return_note }}
                   </p>
+                  <button
+                    v-if="canUnlock && report.status === 'signed'"
+                    type="button"
+                    class="mt-2 rounded-md border border-accent-ink/60 px-3 py-1.5 text-xs font-medium text-accent-ink hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-brand"
+                    @click="ask('unlock', report)"
+                  >
+                    Unlock for correction
+                  </button>
                 </div>
               </li>
             </ul>
@@ -169,7 +328,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
 
         <!-- Actions -->
         <footer
-          v-if="d && isActive"
+          v-if="d && (isActive || isCompleted || isClosed)"
           class="space-y-3 border-t border-ink/10 bg-canvas/60 px-5 py-4"
         >
           <div
@@ -184,6 +343,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
             v-if="confirming"
             role="alertdialog"
             :aria-labelledby="`${uid}-confirm`"
+            :aria-describedby="confirming === 'reopen' ? `${uid}-reopen-warning` : undefined"
             class="space-y-3"
           >
             <p :id="`${uid}-confirm`" class="text-sm text-ink">
@@ -194,22 +354,47 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                 Complete anyway with {{ formatHours(missing) }} hours still missing? Give a reason;
                 it is kept with the record.
               </template>
+              <template v-else-if="confirming === 'reopen'">
+                Reopen {{ d.student.name }}’s deployment for corrections? Give the reason.
+              </template>
+              <template v-else-if="confirming === 'closeNow'">
+                Close {{ d.student.name }}’s deployment now? Every closing condition holds.
+              </template>
+              <template v-else-if="confirming === 'unlock' && unlockTarget">
+                Unlock week {{ unlockTarget.week_number }} for correction? It goes back to the
+                intern, and the partner must countersign it again.
+              </template>
               <template v-else>
                 Withdraw {{ d.student.name }} from {{ d.partner.company_name }}? The slot opens
                 again; reports are kept.
               </template>
             </p>
-            <div v-if="confirming === 'force'">
-              <label :for="`${uid}-reason`" class="sr-only">Reason</label>
+            <p v-if="confirming === 'complete' && closesOnComplete" :class="notice">
+              Marking this completed closes the deployment. The Industry Partner will lose access to
+              {{ d.student.name }}’s records.
+            </p>
+            <p v-if="confirming === 'reopen'" :id="`${uid}-reopen-warning`" :class="notice">
+              The Industry Partner will regain access to {{ d.student.name }}’s records until the
+              deployment closes again. Admins are notified.
+            </p>
+            <p v-if="confirming === 'closeNow'" :class="notice">
+              The Industry Partner will lose access to {{ d.student.name }}’s records.
+            </p>
+            <div v-if="needsText">
+              <label :for="`${uid}-reason`" class="block text-sm font-medium text-ink">{{
+                confirming === 'unlock' ? 'What should the intern correct?' : 'Reason'
+              }}</label>
               <textarea
                 :id="`${uid}-reason`"
                 v-model="reason"
                 rows="2"
                 maxlength="500"
-                class="block w-full rounded-md border border-ink/25 px-3 py-2 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+                required
+                :aria-describedby="`${uid}-reason-count`"
+                class="mt-1 block w-full rounded-md border border-ink/25 px-3 py-2 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
               />
-              <p class="mt-1 text-right font-mono text-xs text-ink/70">
-                {{ reason.trim().length }}/500
+              <p :id="`${uid}-reason-count`" class="mt-1 text-right font-mono text-xs text-ink/70">
+                {{ reason.trim().length }}/500<span class="sr-only"> characters, minimum 10</span>
               </p>
             </div>
             <div class="flex justify-end gap-2">
@@ -233,18 +418,13 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                 "
                 @click="confirm"
               >
-                {{
-                  store.working
-                    ? 'Working…'
-                    : confirming === 'withdraw'
-                      ? 'Withdraw placement'
-                      : 'Mark completed'
-                }}
+                {{ confirmLabel }}
               </button>
             </div>
           </div>
 
-          <div v-else class="space-y-2">
+          <!-- Active: complete / withdraw -->
+          <div v-else-if="isActive" class="space-y-2">
             <button
               type="button"
               :disabled="missing > 0"
@@ -270,6 +450,37 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
               @click="ask('withdraw')"
             >
               Withdraw placement
+            </button>
+          </div>
+
+          <!-- Completed: close now (only when every condition holds) -->
+          <div v-else-if="isCompleted" class="space-y-1">
+            <button
+              type="button"
+              :disabled="!closeCheck?.can_close_now"
+              :aria-describedby="`${uid}-close-help`"
+              class="h-11 w-full rounded-md bg-ink/80 px-4 text-sm font-medium text-white hover:bg-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+              @click="ask('closeNow')"
+            >
+              Close now
+            </button>
+            <p :id="`${uid}-close-help`" class="text-center text-xs text-ink/75">
+              {{
+                closeCheck?.can_close_now
+                  ? 'Every closing condition holds.'
+                  : 'Available once every closing condition above holds.'
+              }}
+            </p>
+          </div>
+
+          <!-- Closed: reopen -->
+          <div v-else-if="isClosed">
+            <button
+              type="button"
+              class="h-11 w-full rounded-md border border-accent-ink/70 px-4 text-sm font-medium text-accent-ink hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              @click="ask('reopen')"
+            >
+              Reopen deployment
             </button>
           </div>
         </footer>

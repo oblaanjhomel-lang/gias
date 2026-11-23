@@ -1,0 +1,70 @@
+# GIAS guide for Admins
+
+You oversee GIAS for all programs: accounts, partner approvals, settings, every deployment, and system-wide analytics.
+
+## Your pages
+
+- **Dashboard** (/admin): system-wide numbers and what needs attention.
+- **User accounts** (/admin/accounts): create, edit, deactivate or delete OJT Coordinator and Industry Partner accounts.
+- **Approvals** (/admin/approvals): Industry Partner registrations (with their documents) and student registrations.
+- **GIS map** (/admin/map): every partner, including pending ones and partners without a location.
+- **Recommendations** (/admin/recommendations): recommendations and placements for any program; export the algorithm data.
+- **Assessments** (/admin/assessments): any program's skills, assessments and results (choose the program first).
+- **Matching settings** (/admin/skills): the Weighted Sum Model weights and the fuzzy rules.
+- **All deployments** (/admin/monitoring): every deployment, required hours per program, completion, closing and reopening.
+- **Evaluations** (/admin/evaluations): every evaluation, plus the CSV export.
+- **Analytics** (/admin/analytics): system-wide figures, downloadable reports, and assistant usage.
+- **Notifications** (/notifications).
+
+## How to…
+
+**Add an OJT Coordinator**
+1. Open User accounts → Coordinators → Add.
+2. Enter the name, email and program. The coordinator gets an email to set a password.
+Each program should have one active coordinator; programs without one are handled by Admins.
+
+**Approve an Industry Partner**
+1. Open Approvals → Partners.
+2. Check the company details and documents.
+3. Approve, or Return with a reason.
+
+**Fix a partner's location**
+Open GIS map, find the partner (unlocated partners are listed separately), and set the location.
+
+**Change required OJT hours**
+Open All deployments and edit the program's required hours (100–2000).
+
+**Complete a deployment below the requirement**
+In All deployments, open the intern. If hours are short or the final evaluation isn't reviewed, "Complete anyway" needs a reason. Only Admins can do this.
+
+**Reopen or close a deployment**
+- Reopen a closed deployment with a reason (10–500 characters). The partner sees it again until it closes; other Admins are notified.
+- On a reopened deployment, Close now works when every closing condition holds, and signed reports can be unlocked for correction with a note.
+
+**Export data**
+Evaluations has a CSV export; Analytics has deployment, partner, program and algorithm reports; Recommendations exports placements and feedback.
+
+## Rules in plain words
+
+- **Coordinators are created by Admins only.** Partners and students register themselves; Admins approve partners, coordinators approve their program's students.
+- **One assessment attempt** per student per instrument; Admins and coordinators can reset it with a reason.
+- **Both assessments before placement.** Students who haven't submitted both can't be recommended or placed.
+- **Personality is informational.** It never affects recommendations or scores.
+- **Only countersigned hours count** toward required hours (default 486 per program).
+- **Final rating** = 70% partner average + 30% coordinator rating.
+- **Closing** happens automatically when a deployment is completed, signed hours meet the requirement, no report awaits a signature, and the final evaluation is reviewed. The partner then loses access; Admins, the coordinator and the student keep it.
+- **Reopening** is only for the program's coordinator or an Admin, always with a reason, and never automatic.
+
+## Pages you can link
+
+- /admin
+- /admin/accounts
+- /admin/approvals
+- /admin/map
+- /admin/recommendations
+- /admin/assessments
+- /admin/skills
+- /admin/monitoring
+- /admin/evaluations
+- /admin/analytics
+- /notifications

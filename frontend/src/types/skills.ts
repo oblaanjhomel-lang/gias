@@ -14,13 +14,10 @@ export const LEVEL_LABELS: Record<Level, string> = {
   3: 'Advanced',
 }
 
+/** A skill to pick from (chip cyclers). */
 export interface Skill {
   id: number
   name: string
-  is_active: boolean
-  /** Admin list only. */
-  partners_count?: number
-  students_count?: number
 }
 
 export interface PartnerSkill {
@@ -29,10 +26,11 @@ export interface PartnerSkill {
   importance: Importance
 }
 
-export interface StudentSkill {
-  skill_id: number
+/** A program a partner accepts interns from. */
+export interface PartnerProgram {
+  id: number
+  code: string
   name: string
-  level: Level
 }
 
 export type Triangle = [number, number, number]

@@ -134,7 +134,7 @@ class EvaluationReportService
                 }
             })
             ->whereIn('d.id', $scopeIds)
-            ->whereIn('d.status', [DeploymentStatus::Active->value, DeploymentStatus::Completed->value])
+            ->whereIn('d.status', [DeploymentStatus::Active->value, DeploymentStatus::Completed->value, DeploymentStatus::Closed->value])
             ->groupBy('p.id', 'p.code', 'p.name')
             ->orderBy('p.code')
             ->selectRaw(

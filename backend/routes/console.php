@@ -14,3 +14,14 @@ Schedule::command('gias:send-reminders')
     ->dailyAt('08:00')
     ->timezone('Asia/Manila')
     ->withoutOverlapping();
+
+// Module 5R: auto-submit timed skills attempts whose time ran out.
+Schedule::command('gias:close-expired-attempts')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
+// Module 11: delete GIAS Assistant conversations past gias.assistant.retention_days.
+Schedule::command('gias:prune-assistant')
+    ->dailyAt('02:30')
+    ->timezone('Asia/Manila')
+    ->withoutOverlapping();

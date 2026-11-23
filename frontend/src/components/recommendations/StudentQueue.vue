@@ -33,22 +33,43 @@ const store = useRecommendationsStore()
         <button
           type="button"
           :aria-pressed="store.selectedStudentId === student.id"
-          class="block w-full px-4 py-3 text-left hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-          :class="
+          :aria-disabled="!student.assessment.ready"
+          :aria-describedby="student.assessment.ready ? undefined : `not-ready-${student.id}`"
+          class="block w-full px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+          :class="[
             store.selectedStudentId === student.id
               ? 'bg-brand/5 shadow-[inset_3px_0_0_var(--color-brand)]'
-              : ''
-          "
+              : '',
+            student.assessment.ready ? 'hover:bg-canvas' : 'cursor-not-allowed opacity-60',
+          ]"
           @click="store.select(student.id)"
         >
-          <span class="block text-sm font-medium text-ink">{{ student.name }}</span>
+          <span class="flex items-center justify-between gap-2">
+            <span class="text-sm font-medium text-ink">{{ student.name }}</span>
+            <span
+              class="shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-medium"
+              :class="
+                student.assessment.ready ? 'bg-brand/10 text-brand' : 'bg-accent/20 text-accent-ink'
+              "
+            >
+              {{ student.assessment.ready ? 'Assessed' : 'Not assessed' }}
+            </span>
+          </span>
+          <span
+            v-if="!student.assessment.ready"
+            :id="`not-ready-${student.id}`"
+            class="block text-xs text-accent-ink"
+          >
+            Assessment not completed (skills: {{ student.assessment.skills.replace('_', ' ') }},
+            personality: {{ student.assessment.personality.replace('_', ' ') }})
+          </span>
           <span class="block truncate text-xs text-ink/70">
             {{ student.city }}
             <template v-if="student.top_skills.length">
               ·
               {{ student.top_skills.map((s) => `${s.name} (${LEVEL_LABELS[s.level]})`).join(', ') }}
             </template>
-            <template v-else> · no skills yet</template>
+            <template v-else-if="student.assessment.ready"> · no skill reached Beginner</template>
           </span>
           <span
             class="mt-1 block text-xs font-medium"

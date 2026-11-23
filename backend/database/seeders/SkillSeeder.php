@@ -2,11 +2,18 @@
 
 namespace Database\Seeders;
 
+use App\Models\Program;
 use App\Models\Skill;
 use Illuminate\Database\Seeder;
 
+/**
+ * The starting BSIT skills list (Module 5R: skills belong to a program). Other programs'
+ * skills are added by their OJT Coordinators (or by the DemoSeeder). Needs ProgramSeeder first.
+ */
 class SkillSeeder extends Seeder
 {
+    public const PROGRAM = 'BSIT';
+
     public const SKILLS = [
         'Web development (PHP/Laravel)',
         'Frontend (Vue/React)',
@@ -24,8 +31,14 @@ class SkillSeeder extends Seeder
 
     public function run(): void
     {
+        $program = Program::query()->where('code', self::PROGRAM)->first();
+        if (! $program) {
+            return; // nothing to attach the skills to yet
+        }
+
         foreach (self::SKILLS as $name) {
-            Skill::firstOrCreate(['name' => $name]); // keeps an admin's is_active choice on re-run
+            // firstOrCreate keeps an admin's / coordinator's is_active choice on re-run
+            Skill::firstOrCreate(['program_id' => $program->id, 'name' => $name]);
         }
     }
 }

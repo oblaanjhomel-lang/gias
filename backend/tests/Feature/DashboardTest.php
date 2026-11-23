@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserStatus;
+use App\Models\Assessment;
 use App\Models\User;
 use App\Models\WeeklyReport;
 use App\Services\WeeklyReportService;
@@ -79,6 +80,7 @@ class DashboardTest extends TestCase
             'open_slots' => 9,           // Alpha 3 + Beta 4 + Gamma 2
             'overdue_interns' => 2,      // s1 and s2 last reported in September
             'unplaced_students' => 1,    // s4 (withdrawn only); s5 completed last term
+            'not_yet_assessed' => 0,     // every fixture student submitted both tests
         ], $data['stats']);
 
         $rows = collect($data['interns_by_partner']);
@@ -86,7 +88,23 @@ class DashboardTest extends TestCase
         $this->assertSame(['interns' => 1, 'open' => 3, 'overdue' => 1], $rows[0] ? collect($rows[0])->only(['interns', 'open', 'overdue'])->all() : []);
         $this->assertTrue($rows->last()['unplaced']);
         $this->assertSame(1, $rows->last()['interns']);
-        $this->assertSame(['pending_students' => 1, 'overdue_interns' => 2, 'unplaced_students' => 1, 'evaluations_to_review' => 0], $data['queue']);
+        $this->assertSame([
+            'pending_students' => 1, 'overdue_interns' => 2, 'unplaced_students' => 1, 'evaluations_to_review' => 0,
+            'publish_skills_test' => false, 'publish_personality_test' => false,
+        ], $data['queue']);
+    }
+
+    public function test_coordinator_dashboard_flags_unassessed_students_and_unpublished_tests(): void
+    {
+        $this->student($this->bsit, null, name: 'Not Yet', ready: false);
+        $this->student($this->bsab, null, name: 'Other Program', ready: false);
+        Assessment::query()->where('program_id', $this->bsit->id)->where('kind', 'personality')->update(['status' => 'archived']);
+
+        $data = $this->dashboard($this->coordinator);
+
+        $this->assertSame(1, $data['stats']['not_yet_assessed']);
+        $this->assertFalse($data['queue']['publish_skills_test']);
+        $this->assertTrue($data['queue']['publish_personality_test']);
     }
 
     public function test_partner_dashboard(): void

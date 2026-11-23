@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import AssistantWidget from '@/components/assistant/AssistantWidget.vue'
 import GiasBadge from '@/components/GiasBadge.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import { navByRole } from '@/config/nav'
@@ -143,5 +144,6 @@ async function signOut(): Promise<void> {
         <RouterView />
       </main>
     </div>
+    <AssistantWidget v-if="auth.user" />
   </div>
 </template>

@@ -130,6 +130,18 @@ useDialog(dialog, {
             </p>
           </div>
 
+          <div v-if="plan.not_assessed.length">
+            <h3 class="font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70 uppercase">
+              Not assessed ({{ plan.not_assessed.length }})
+            </h3>
+            <p class="mt-1 text-sm text-ink">
+              {{ plan.not_assessed.map((s) => s.name).join(', ') }}
+            </p>
+            <p class="mt-1 text-xs text-ink/70">
+              Left out: they haven’t submitted both the skills and personality assessments.
+            </p>
+          </div>
+
           <div>
             <label :for="`${uid}-date`" class="block text-sm font-medium text-ink"
               >Start date for all</label

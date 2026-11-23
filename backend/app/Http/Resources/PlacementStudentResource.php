@@ -31,6 +31,8 @@ class PlacementStudentResource extends JsonResource
                 'level' => (int) $s->pivot->level,
             ])->values()->all(),
             'skills_count' => $this->skills->count(),
+            // Module 5R: {skills, personality: none | in_progress | submitted, ready}
+            'assessment' => $this->assessment_status,
             'placement' => $deployment ? [
                 'deployment_id' => $deployment->id,
                 'partner_id' => $deployment->industryPartner->user_id,

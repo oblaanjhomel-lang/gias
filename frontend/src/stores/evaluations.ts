@@ -127,7 +127,9 @@ export const useEvaluationsStore = defineStore('evaluations', {
           await evaluationsApi.setCoordinatorRating(this.detail.id, rating, note)
         }
         this.detail = await evaluationsApi.review(this.detail.id)
-        this.notice = `Reviewed ${this.detail.deployment?.student.name}’s ${this.detail.type} evaluation (final rating ${this.detail.final_rating?.toFixed(2)}).`
+        this.notice =
+          `Reviewed ${this.detail.deployment?.student.name}’s ${this.detail.type} evaluation (final rating ${this.detail.final_rating?.toFixed(2)}).` +
+          (this.detail.deployment?.status === 'closed' ? ' The deployment is now closed.' : '')
         await this.fetch()
       } catch (e) {
         this.error = errorMessage(e)

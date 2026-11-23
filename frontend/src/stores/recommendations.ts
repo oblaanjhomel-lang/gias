@@ -57,8 +57,9 @@ export const useRecommendationsStore = defineStore('recommendations', {
         this.students = result.students
         this.placed = result.placed
         this.total = result.total
-        if (this.selectedStudentId === null && result.students[0]) {
-          await this.select(result.students[0].id)
+        const firstReady = result.students.find((s) => s.assessment.ready)
+        if (this.selectedStudentId === null && firstReady) {
+          await this.select(firstReady.id)
         }
       } catch (e) {
         this.error = errorMessage(e, 'Could not load students.')
@@ -67,7 +68,9 @@ export const useRecommendationsStore = defineStore('recommendations', {
       }
     },
 
+    /** Only students who submitted both assessments can be ranked (Module 5R). */
     async select(studentId: number): Promise<void> {
+      if (this.students.find((s) => s.id === studentId)?.assessment.ready === false) return
       this.selectedStudentId = studentId
       await this.refreshResult()
     },

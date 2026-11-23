@@ -1,6 +1,6 @@
 import http from '@/lib/http'
 import type { PaginationMeta } from '@/types/accounts'
-import type { PartnerIntern, WeeklyReport } from '@/types/monitoring'
+import type { CloseImpact, PartnerIntern, WeeklyReport } from '@/types/monitoring'
 
 export type PartnerReportTab = 'submitted' | 'signed' | 'returned'
 
@@ -33,5 +33,11 @@ export async function returnReport(id: number, note: string): Promise<WeeklyRepo
   const { data } = await http.post<{ data: WeeklyReport }>(`/api/partner/reports/${id}/return`, {
     note,
   })
+  return data.data
+}
+
+/** Would countersigning (or returning) this report close the intern's deployment? Never writes. */
+export async function reportCloseImpact(id: number): Promise<CloseImpact> {
+  const { data } = await http.get<{ data: CloseImpact }>(`/api/partner/reports/${id}/close-impact`)
   return data.data
 }

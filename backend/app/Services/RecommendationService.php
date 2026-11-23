@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Enums\DeploymentStatus;
+use App\Enums\PersonalityTrait;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Exceptions\AssessmentIncompleteException;
 use App\Models\IndustryPartner;
+use App\Models\Program;
 use App\Models\Skill;
 use App\Models\Student;
 use App\Models\User;
@@ -18,8 +21,13 @@ use Illuminate\Support\Facades\DB;
  * ADVISORY ONLY: nothing here creates a deployment; see PlacementService.
  *
  * Public ids are USER ids (students and partners), as everywhere else in the API.
- * Candidates: active partners with open slots (open = intern_slots − active deployments),
- * plus the partner where the student is already actively placed.
+ * Module 5R: everything is per PROGRAM. Candidates are active partners that accept the
+ * student's program and have open slots (open = intern_slots − active deployments, one shared
+ * pool), plus the partner where the student is already placed. Vectors use that program's
+ * active skills and the partner's needs for that program. Student levels come only from
+ * the skills assessment; a student must have SUBMITTED both assessments to be recommended.
+ * Personality results are shown to coordinators/admins for information and are NEVER an
+ * input to the three algorithms.
  */
 class RecommendationService
 {
@@ -30,11 +38,13 @@ class RecommendationService
         private readonly WeightedSumService $wsm,
         private readonly FuzzyLogicService $fuzzy,
         private readonly RecommendationSettingsService $settings,
+        private readonly AssessmentStatusService $assessmentStatus,
     ) {}
 
     /**
      * Full recommendation for one student: rankings per algorithm, comparison, agreement,
-     * explanations, and the full partners left out.
+     * explanations, the full partners left out, and (informational) personality data.
+     * 409 (assessment_incomplete) when the student hasn't submitted both assessments.
      *
      * @return array<string, mixed>
      */
@@ -42,15 +52,23 @@ class RecommendationService
     {
         $student = $this->studentProfile($studentUser);
         $student->load(['user.program', 'activeDeployment.industryPartner']);
+        $this->ensureReady($student);
 
-        $skills = $this->activeSkills();
+        $programId = (int) $student->user->program_id;
+        $skills = $this->activeSkills($programId);
         $settings = $this->settings->values();
         $placedAt = $student->activeDeployment?->industry_partner_id;
 
-        [$candidates, $excluded] = $this->partnerPool()
-            ->partition(fn (IndustryPartner $p) => $p->open > 0 || $p->id === $placedAt);
+        $pool = $this->partnerPool($programId);
+        if ($placedAt !== null && ! $pool->contains('id', $placedAt)) {
+            $current = $this->partnerPool()->firstWhere('id', $placedAt);
+            if ($current) {
+                $pool->push($current);
+            }
+        }
+        [$candidates, $excluded] = $pool->partition(fn (IndustryPartner $p) => $p->open > 0 || $p->id === $placedAt);
 
-        $needs = $this->partnerNeeds($candidates->modelKeys());
+        $needs = $this->partnerNeeds($candidates->modelKeys(), $programId);
         $levels = $this->studentLevels([$student->id])[$student->id] ?? [];
         $distances = $this->distances([$student->id], $candidates->modelKeys())[$student->id] ?? [];
 
@@ -140,7 +158,54 @@ class RecommendationService
             ])->values()->all(),
             'explanations' => $explanations,
             'settings' => $settings,
+            'personality' => $this->personality($student, $candidates->modelKeys()),
         ];
+    }
+
+    /**
+     * For coordinators/admins only (the only viewers of recommendFor). Informational: the
+     * student's trait profile and each candidate partner's preferred traits. Not an input
+     * to any score.
+     *
+     * @param  list<int>  $partnerIds  industry_partners.id
+     * @return array{student: list<array<string, mixed>>|null, partners: list<array{partner_id: int, preferred_traits: list<string>}>}
+     */
+    private function personality(Student $student, array $partnerIds): array
+    {
+        $attempt = $student->assessmentAttempts()
+            ->where('kind', 'personality')
+            ->where('status', 'submitted')
+            ->first();
+
+        $preferred = [];
+        DB::table('partner_trait_preferences as t')
+            ->join('industry_partners as ip', 'ip.id', '=', 't.industry_partner_id')
+            ->whereIn('t.industry_partner_id', $partnerIds)
+            ->get(['ip.user_id', 't.trait'])
+            ->each(function (object $r) use (&$preferred) {
+                $preferred[$r->user_id][] = $r->trait;
+            });
+
+        $order = array_flip(PersonalityTrait::values());
+        $partners = [];
+        foreach (IndustryPartner::query()->whereIn('id', $partnerIds)->pluck('user_id') as $userId) {
+            $traits = $preferred[$userId] ?? [];
+            usort($traits, fn (string $a, string $b) => $order[$a] <=> $order[$b]);
+            $partners[] = ['partner_id' => (int) $userId, 'preferred_traits' => $traits];
+        }
+
+        return ['student' => $attempt?->results, 'partners' => $partners];
+    }
+
+    /**
+     * 409 unless the student has submitted both assessments.
+     */
+    private function ensureReady(Student $student): void
+    {
+        $status = $this->assessmentStatus->forStudent($student);
+        if (! $status['ready']) {
+            throw new AssessmentIncompleteException($student->user->name, $status);
+        }
     }
 
     /**
@@ -182,6 +247,9 @@ class RecommendationService
             ->sortBy(fn (Student $s) => [$s->activeDeployment ? 1 : 0, $s->user->name])
             ->values();
 
+        $status = $this->assessmentStatus->forStudents($students->modelKeys());
+        $students->each(fn (Student $s) => $s->setAttribute('assessment_status', $status[$s->id]));
+
         return [
             'students' => $students,
             'placed' => $students->filter(fn (Student $s) => $s->activeDeployment !== null)->count(),
@@ -190,32 +258,46 @@ class RecommendationService
     }
 
     /**
-     * A greedy plan for every unplaced student in scope. NOTHING is saved.
+     * A greedy plan for every unplaced, READY student in scope. NOTHING is saved.
      * All (student, partner) scores sorted high → low; assign while the partner has capacity,
-     * one partner per student. Pairs scoring 0 are never proposed.
+     * one partner per student. A student is only paired with partners accepting their
+     * program. Pairs scoring 0 are never proposed. Students who haven't submitted both
+     * assessments are listed separately as not_assessed.
      *
-     * @return array{algorithm: string, proposals: list<array<string, mixed>>, unassigned: list<array<string, mixed>>}
+     * @return array{algorithm: string, proposals: list<array<string, mixed>>, unassigned: list<array<string, mixed>>, not_assessed: list<array<string, mixed>>}
      */
     public function draft(User $viewer, string $algorithm): array
     {
-        $students = $this->studentsInScope($viewer)
+        $all = $this->studentsInScope($viewer)
             ->whereDoesntHave('activeDeployment')
             ->with('user.program')
             ->get();
-        $partners = $this->partnerPool()->filter(fn (IndustryPartner $p) => $p->open > 0)->values();
+        $status = $this->assessmentStatus->forStudents($all->modelKeys());
+        [$students, $notAssessed] = $all->partition(fn (Student $s) => $status[$s->id]['ready']);
 
-        $skills = $this->activeSkills();
+        $partners = $this->partnerPool()->filter(fn (IndustryPartner $p) => $p->open > 0)->values();
+        $accepts = $this->acceptedPrograms($partners->modelKeys());
+
         $settings = $this->settings->values();
-        $needs = $this->partnerNeeds($partners->modelKeys());
         $levels = $this->studentLevels($students->modelKeys());
         $distances = $this->distances($students->modelKeys(), $partners->modelKeys());
+        $skillsByProgram = [];
+        $needsByProgram = [];
 
         $pairs = [];
         foreach ($students as $student) {
+            $programId = (int) $student->user->program_id;
+            $skillsByProgram[$programId] ??= $this->activeSkills($programId);
+            $needsByProgram[$programId] ??= $this->partnerNeeds($partners->modelKeys(), $programId);
+
             foreach ($partners as $partner) {
+                if (! in_array($programId, $accepts[$partner->id] ?? [], true)) {
+                    continue;
+                }
                 $km = $distances[$student->id][$partner->id] ?? null;
                 $score = $this->evaluate(
-                    $skills, $levels[$student->id] ?? [], $needs[$partner->id] ?? [], $km, $partner->open, $settings, $algorithm,
+                    $skillsByProgram[$programId], $levels[$student->id] ?? [], $needsByProgram[$programId][$partner->id] ?? [],
+                    $km, $partner->open, $settings, $algorithm,
                 )[$algorithm]['score'];
 
                 if ($score > 0) {
@@ -259,6 +341,11 @@ class RecommendationService
                 ->sortBy('name')
                 ->values()
                 ->all(),
+            'not_assessed' => $notAssessed
+                ->map(fn (Student $s) => $this->studentBrief($s) + ['assessment' => $status[$s->id]])
+                ->sortBy('name')
+                ->values()
+                ->all(),
         ];
     }
 
@@ -270,11 +357,12 @@ class RecommendationService
     public function suggestionsForStudent(User $studentUser): array
     {
         $student = $this->studentProfile($studentUser);
-        $partners = $this->partnerPool()->filter(fn (IndustryPartner $p) => $p->open > 0)->values();
+        $programId = (int) $studentUser->program_id;
+        $partners = $this->partnerPool($programId)->filter(fn (IndustryPartner $p) => $p->open > 0)->values();
 
-        $skills = $this->activeSkills();
+        $skills = $this->activeSkills($programId);
         $settings = $this->settings->values();
-        $needs = $this->partnerNeeds($partners->modelKeys());
+        $needs = $this->partnerNeeds($partners->modelKeys(), $programId);
         $levels = $this->studentLevels([$student->id])[$student->id] ?? [];
         $distances = $this->distances([$student->id], $partners->modelKeys())[$student->id] ?? [];
 
@@ -296,41 +384,52 @@ class RecommendationService
     }
 
     /**
-     * Partner view: the top 3 unplaced active students by WSM for this partner.
-     * Names and program only: no contact details.
+     * Partner view (Revision R2): COUNTS per accepted program only, never names, ids or any
+     * per-student data. Per program: assessed (both tests submitted), unplaced (no active
+     * deployment) active students, and how many of them score ≥ gias.partner_fit_threshold
+     * on WSM for this partner.
      *
-     * @return array{students: list<array{name: string, program: string|null, score: float}>, open: int, intern_slots: int}
+     * @return list<array{program: array{code: string, name: string}, assessed_unplaced: int, good_fit: int}>
      */
-    public function matchingStudentsForPartner(User $partnerUser): array
+    public function partnerMatchingSummary(User $partnerUser): array
     {
         $partner = $this->partnerPool()->firstWhere('user_id', $partnerUser->id)
             ?? $this->withOpen($partnerUser->industryPartner()->withCount($this->filledCount())->firstOrFail());
+        $threshold = (float) config('gias.partner_fit_threshold', 0.60);
+
+        $programs = Program::query()
+            ->whereIn('id', $this->acceptedPrograms([$partner->id])[$partner->id] ?? [])
+            ->orderBy('code')
+            ->get(['id', 'code', 'name']);
 
         $students = Student::query()
-            ->whereHas('user', fn (Builder $q) => $q->where('role', UserRole::Student)->where('status', UserStatus::Active))
+            ->whereHas('user', fn (Builder $q) => $q->where('role', UserRole::Student)->where('status', UserStatus::Active)
+                ->whereIn('program_id', $programs->modelKeys()))
             ->whereDoesntHave('activeDeployment')
-            ->with('user.program')
+            ->with('user:id,program_id')
             ->get();
+        $status = $this->assessmentStatus->forStudents($students->modelKeys());
+        $students = $students->filter(fn (Student $s) => $status[$s->id]['ready'])->values();
 
-        $skills = $this->activeSkills();
         $settings = $this->settings->values();
-        $needs = $this->partnerNeeds([$partner->id])[$partner->id] ?? [];
         $levels = $this->studentLevels($students->modelKeys());
         $distances = $this->distances($students->modelKeys(), [$partner->id]);
 
-        $scored = $students->map(fn (Student $s) => [
-            'name' => $s->user->name,
-            'program' => $s->user->program?->code,
-            'score' => $this->evaluate(
-                $skills, $levels[$s->id] ?? [], $needs, $distances[$s->id][$partner->id] ?? null, $partner->open, $settings, 'wsm',
-            )['wsm']['score'],
-        ])->sortBy([['score', 'desc'], ['name', 'asc']])->take(3)->values();
+        return $programs->map(function (Program $program) use ($students, $partner, $settings, $levels, $distances, $threshold) {
+            $skills = $this->activeSkills($program->id);
+            $needs = $this->partnerNeeds([$partner->id], $program->id)[$partner->id] ?? [];
+            $inProgram = $students->filter(fn (Student $s) => $s->user->program_id === $program->id);
 
-        return [
-            'students' => $scored->map(fn (array $s) => ['name' => $s['name'], 'program' => $s['program'], 'score' => round($s['score'], 4)])->all(),
-            'open' => $partner->open,
-            'intern_slots' => $partner->intern_slots,
-        ];
+            $goodFit = $inProgram->filter(fn (Student $s) => $this->evaluate(
+                $skills, $levels[$s->id] ?? [], $needs, $distances[$s->id][$partner->id] ?? null, $partner->open, $settings, 'wsm',
+            )['wsm']['score'] >= $threshold)->count();
+
+            return [
+                'program' => ['code' => $program->code, 'name' => $program->name],
+                'assessed_unplaced' => $inProgram->count(),
+                'good_fit' => $goodFit,
+            ];
+        })->values()->all();
     }
 
     // Building blocks
@@ -375,13 +474,15 @@ class RecommendationService
 
     /**
      * Active partners with `filled` and `open` (= max(slots − active deployments, 0)).
+     * With $programId: only partners that accept that program.
      *
      * @return Collection<int, IndustryPartner>
      */
-    private function partnerPool(): Collection
+    private function partnerPool(?int $programId = null): Collection
     {
         return IndustryPartner::query()
             ->whereHas('user', fn (Builder $q) => $q->where('role', UserRole::Partner)->where('status', UserStatus::Active))
+            ->when($programId !== null, fn (Builder $q) => $q->whereHas('programs', fn (Builder $p) => $p->whereKey($programId)))
             ->withCount($this->filledCount())
             ->orderBy('company_name')
             ->get()
@@ -404,18 +505,40 @@ class RecommendationService
     }
 
     /**
-     * @return array<int, string> active skills: id => name
+     * @param  list<int>  $partnerIds  industry_partners.id
+     * @return array<int, list<int>> partner id => accepted program ids
      */
-    private function activeSkills(): array
+    private function acceptedPrograms(array $partnerIds): array
     {
-        return Skill::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all();
+        $accepts = [];
+        if ($partnerIds === []) {
+            return $accepts;
+        }
+
+        DB::table('partner_programs')->whereIn('industry_partner_id', $partnerIds)
+            ->get(['industry_partner_id', 'program_id'])
+            ->each(function (object $r) use (&$accepts) {
+                $accepts[$r->industry_partner_id][] = (int) $r->program_id;
+            });
+
+        return $accepts;
     }
 
     /**
+     * @return array<int, string> the program's active skills: id => name
+     */
+    private function activeSkills(int $programId): array
+    {
+        return Skill::query()->where('program_id', $programId)->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    /**
+     * What partners need for ONE program.
+     *
      * @param  list<int>  $partnerIds  industry_partners.id
      * @return array<int, array<int, int>> partner id => [skill id => importance]
      */
-    private function partnerNeeds(array $partnerIds): array
+    private function partnerNeeds(array $partnerIds, int $programId): array
     {
         if ($partnerIds === []) {
             return [];
@@ -425,6 +548,7 @@ class RecommendationService
         DB::table('partner_skill')
             ->join('skills', 'skills.id', '=', 'partner_skill.skill_id')
             ->where('skills.is_active', true)
+            ->where('partner_skill.program_id', $programId)
             ->whereIn('partner_skill.industry_partner_id', $partnerIds)
             ->get(['partner_skill.industry_partner_id', 'partner_skill.skill_id', 'partner_skill.importance'])
             ->each(function (object $row) use (&$needs) {

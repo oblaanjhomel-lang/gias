@@ -1,7 +1,12 @@
 <?php
 
+use App\Http\Controllers\AdminAssistantUsageController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AssessmentAttemptReviewController;
+use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\AssessmentItemController;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CoordinatorController;
 use App\Http\Controllers\DashboardController;
@@ -11,19 +16,22 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\IndustryPartnerController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MonitoringController;
+use App\Http\Controllers\MonitoringReportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartnerEvaluationController;
+use App\Http\Controllers\PartnerHostingHistoryController;
 use App\Http\Controllers\PartnerInternController;
+use App\Http\Controllers\PartnerProfileController;
 use App\Http\Controllers\PartnerReportController;
-use App\Http\Controllers\PartnerSkillController;
 use App\Http\Controllers\PlacementController;
 use App\Http\Controllers\ProgramController;
+use App\Http\Controllers\ProgramSkillController;
 use App\Http\Controllers\RecommendationController;
 use App\Http\Controllers\RecommendationExportController;
 use App\Http\Controllers\RecommendationSettingsController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ReportController;
-use App\Http\Controllers\SkillController;
+use App\Http\Controllers\StudentAssessmentController;
 use App\Http\Controllers\StudentDeploymentController;
 use App\Http\Controllers\StudentEvaluationController;
 use App\Http\Controllers\StudentReportController;
@@ -89,26 +97,27 @@ Route::middleware('auth:sanctum')->prefix('map')->controller(MapController::clas
 
 // Skills, recommendations (advisory) and placements
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/skills', [SkillController::class, 'index']);
-
     Route::middleware('role:admin')->prefix('admin')->group(function () {
-        Route::post('/skills', [SkillController::class, 'store']);
-        Route::put('/skills/{skill}', [SkillController::class, 'update'])->whereNumber('skill');
-        Route::delete('/skills/{skill}', [SkillController::class, 'destroy'])->whereNumber('skill');
         Route::get('/recommendation-settings', [RecommendationSettingsController::class, 'show']);
         Route::put('/recommendation-settings', [RecommendationSettingsController::class, 'update']);
         Route::get('/recommendations/export', RecommendationExportController::class);
     });
 
+    // Partner matching profile (Module 5R): accepted programs, skills per program, traits.
     Route::middleware('role:partner')->prefix('partner')->group(function () {
-        Route::get('/skills', [PartnerSkillController::class, 'show']);
-        Route::put('/skills', [PartnerSkillController::class, 'update']);
-        Route::get('/matching-students', [RecommendationController::class, 'forPartner']);
+        Route::get('/programs', [PartnerProfileController::class, 'programs']);
+        Route::put('/programs', [PartnerProfileController::class, 'updatePrograms']);
+        Route::get('/skills', [PartnerProfileController::class, 'skills'])->name('partner.skills.show');
+        Route::put('/skills', [PartnerProfileController::class, 'updateSkills']);
+        Route::get('/trait-preferences', [PartnerProfileController::class, 'traits']);
+        Route::put('/trait-preferences', [PartnerProfileController::class, 'updateTraits']);
+        // Counts per accepted program only: no names, ids or any per-student data (Revision R2).
+        Route::get('/matching-summary', [RecommendationController::class, 'partnerSummary']);
     });
 
+    // Student: skill levels are read-only (they come from the skills assessment).
     Route::middleware('role:student')->prefix('student')->group(function () {
         Route::get('/skills', [StudentSkillController::class, 'show']);
-        Route::put('/skills', [StudentSkillController::class, 'update']);
         Route::get('/recommendations', [RecommendationController::class, 'forStudent']);
     });
 
@@ -128,6 +137,44 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 });
 
+// Module 5R: per-program skills, skills assessment and personality questionnaire.
+// Coordinator: own program only (ProgramAccessService → 403); admin: any, with program_id.
+Route::middleware(['auth:sanctum', 'role:admin,coordinator'])->group(function () {
+    Route::get('/program-skills', [ProgramSkillController::class, 'index']);
+    Route::post('/program-skills', [ProgramSkillController::class, 'store']);
+    Route::put('/program-skills/{skill}', [ProgramSkillController::class, 'update'])->whereNumber('skill');
+    Route::delete('/program-skills/{skill}', [ProgramSkillController::class, 'destroy'])->whereNumber('skill');
+
+    Route::controller(AssessmentController::class)->group(function () {
+        Route::get('/assessments', 'index');
+        Route::post('/assessments', 'store');
+        Route::get('/assessments/{assessment}', 'show')->whereNumber('assessment');
+        Route::put('/assessments/{assessment}', 'update')->whereNumber('assessment');
+        Route::post('/assessments/{assessment}/reorder', 'reorder')->whereNumber('assessment');
+        Route::get('/assessments/{assessment}/publish-check', 'publishCheck')->whereNumber('assessment');
+        Route::post('/assessments/{assessment}/publish', 'publish')->whereNumber('assessment');
+        Route::post('/assessments/{assessment}/new-version', 'newVersion')->whereNumber('assessment');
+        Route::get('/assessments/{assessment}/results', 'results')->whereNumber('assessment');
+        Route::get('/programs/{program}/assessment-status', 'programStatus')->whereNumber('program');
+    });
+
+    Route::post('/assessments/{assessment}/items', [AssessmentItemController::class, 'store'])->whereNumber('assessment');
+    Route::put('/assessment-items/{item}', [AssessmentItemController::class, 'update'])->whereNumber('item');
+    Route::delete('/assessment-items/{item}', [AssessmentItemController::class, 'destroy'])->whereNumber('item');
+
+    Route::get('/assessment-attempts/{attempt}', [AssessmentAttemptReviewController::class, 'show'])->whereNumber('attempt');
+    Route::post('/assessment-attempts/{attempt}/reset', [AssessmentAttemptReviewController::class, 'reset'])->whereNumber('attempt');
+});
+
+Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->controller(StudentAssessmentController::class)->group(function () {
+    Route::get('/assessments', 'index');
+    Route::post('/assessments/{kind}/start', 'start')->whereIn('kind', ['skills', 'personality']);
+    Route::get('/attempts/{attempt}', 'show')->whereNumber('attempt');
+    Route::put('/attempts/{attempt}/answers', 'answer')->whereNumber('attempt')->middleware('throttle:60,1,assessment-answers');
+    Route::post('/attempts/{attempt}/submit', 'submit')->whereNumber('attempt');
+    Route::get('/assessment-results', 'results');
+});
+
 // Deployment monitoring: weekly reports, hours, countersigning, completion
 Route::middleware('auth:sanctum')->group(function () {
     // Student: own deployment and reports ({report}: own only, WeeklyReportPolicy::manage)
@@ -144,8 +191,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/interns', [PartnerInternController::class, 'index']);
         Route::get('/reports', [PartnerReportController::class, 'index']);
         Route::get('/reports/{report}', [PartnerReportController::class, 'show'])->whereNumber('report')->can('review', 'report');
+        Route::get('/reports/{report}/close-impact', [PartnerReportController::class, 'closeImpact'])->whereNumber('report')->can('review', 'report');
         Route::post('/reports/{report}/sign', [PartnerReportController::class, 'sign'])->whereNumber('report')->can('review', 'report');
         Route::post('/reports/{report}/return', [PartnerReportController::class, 'return'])->whereNumber('report')->can('review', 'report');
+        // Revision R3: counts per term and program only.
+        Route::get('/hosting-history', PartnerHostingHistoryController::class);
     });
 
     // Coordinator (own program) / admin (all). Withdraw: PATCH /api/placements/{deployment}/withdraw.
@@ -156,6 +206,18 @@ Route::middleware('auth:sanctum')->group(function () {
             ->whereNumber('deployment')->can('view', 'deployment');
         Route::post('/deployments/{deployment}/complete', [MonitoringController::class, 'complete'])
             ->whereNumber('deployment')->can('complete', 'deployment');
+        Route::get('/deployments/{deployment}/close-impact', [MonitoringController::class, 'closeImpact'])
+            ->whereNumber('deployment')->can('complete', 'deployment');
+
+        // Revision R3: reopen / close now / closing conditions; unlock a signed report.
+        Route::get('/deployments/{deployment}/close-check', [MonitoringController::class, 'closeCheck'])
+            ->whereNumber('deployment')->can('view', 'deployment');
+        Route::post('/deployments/{deployment}/reopen', [MonitoringController::class, 'reopen'])
+            ->whereNumber('deployment')->can('reopen', 'deployment');
+        Route::post('/deployments/{deployment}/close-now', [MonitoringController::class, 'closeNow'])
+            ->whereNumber('deployment')->can('reopen', 'deployment');
+        Route::post('/reports/{report}/unlock', [MonitoringReportController::class, 'unlock'])
+            ->whereNumber('report')->can('unlock', 'report');
     });
 
     Route::put('/admin/programs/{program}/required-hours', [ProgramController::class, 'updateRequiredHours'])
@@ -183,6 +245,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/', 'index');
         $scoped(Route::get('/{evaluation}', 'show'));
         $scoped(Route::put('/{evaluation}/coordinator-rating', 'coordinatorRating'));
+        $scoped(Route::get('/{evaluation}/close-impact', 'closeImpact'));
         $scoped(Route::post('/{evaluation}/review', 'review'));
         $scoped(Route::post('/{evaluation}/reopen', 'reopen'));
         $scoped(Route::post('/{evaluation}/return', 'return'));
@@ -234,3 +297,13 @@ Route::middleware(['auth:sanctum', 'role:admin,coordinator'])->group(function ()
     Route::get('/analytics/overview', [AnalyticsController::class, 'overview']);
     Route::get('/reports/{type}', ReportController::class)->whereIn('type', ['deployments', 'partners', 'programs', 'algorithms']);
 });
+
+// GIAS Assistant (Module 11): read-only chatbot, own conversations only. `assistant` limiter:
+// gias.assistant.rate_per_minute messages per user (AppServiceProvider).
+Route::middleware(['auth:sanctum', 'role:admin,coordinator,partner,student'])->prefix('assistant')->controller(AssistantController::class)->group(function () {
+    Route::post('/messages', 'send')->middleware('throttle:assistant');
+    Route::get('/conversations', 'index');
+    Route::get('/conversations/{conversation}', 'show')->whereNumber('conversation');
+    Route::delete('/conversations/{conversation}', 'destroy')->whereNumber('conversation');
+});
+Route::get('/admin/assistant/usage', AdminAssistantUsageController::class)->middleware(['auth:sanctum', 'role:admin']);

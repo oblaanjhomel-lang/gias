@@ -66,12 +66,21 @@ class Student extends Model
     }
 
     /**
-     * Skills this student has (pivot level: 1 beginner, 2 intermediate, 3 advanced).
+     * Skills this student has (pivot level: 1 beginner, 2 intermediate, 3 advanced), set ONLY
+     * by their submitted skills assessment.
      *
      * @return BelongsToMany<Skill, $this>
      */
     public function skills(): BelongsToMany
     {
-        return $this->belongsToMany(Skill::class, 'student_skill')->withPivot('level');
+        return $this->belongsToMany(Skill::class, 'student_skill')->withPivot(['level', 'assessment_attempt_id']);
+    }
+
+    /**
+     * @return HasMany<AssessmentAttempt, $this>
+     */
+    public function assessmentAttempts(): HasMany
+    {
+        return $this->hasMany(AssessmentAttempt::class);
     }
 }

@@ -1,5 +1,6 @@
 import http from '@/lib/http'
 import type { PaginationMeta } from '@/types/accounts'
+import type { CloseImpact } from '@/types/monitoring'
 import type {
   Evaluation,
   EvaluationQueueRow,
@@ -95,4 +96,10 @@ export async function exportCsv(type: EvaluationType): Promise<void> {
   link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Would marking this (final) evaluation reviewed close the deployment? Never writes. */
+export async function closeImpact(id: number): Promise<CloseImpact> {
+  const { data } = await http.get<{ data: CloseImpact }>(`/api/evaluations/${id}/close-impact`)
+  return data.data
 }

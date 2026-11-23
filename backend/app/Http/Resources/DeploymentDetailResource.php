@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\UserRole;
 use App\Models\Deployment;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -32,6 +33,13 @@ class DeploymentDetailResource extends JsonResource
             'completed_at' => $d->completed_at?->toIso8601String(),
             'completed_by' => $d->relationLoaded('completedBy') ? $d->completedBy?->name : null,
             'completion_note' => $d->completion_note,
+            'closed_at' => $d->closed_at?->toIso8601String(),
+            // Open for corrections (latest event is a reopen while completed): shown as a banner.
+            'reopened' => $d->relationLoaded('statusEvents') ? DeploymentStatusEventResource::reopenBanner($d->activeReopen()) : null,
+            // Monitoring (coordinator / admin) only: every close and reopen, latest first.
+            'status_events' => $d->relationLoaded('statusEvents') && in_array($request->user()?->role, [UserRole::Admin, UserRole::Coordinator], true)
+                ? DeploymentStatusEventResource::collection($d->statusEvents)->resolve($request)
+                : null,
             'student' => [
                 'id' => $d->student->user_id,
                 'name' => $d->student->user->name,

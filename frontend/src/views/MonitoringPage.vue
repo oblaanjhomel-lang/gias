@@ -33,6 +33,7 @@ const filters: { key: MonitoringFilter; label: string }[] = [
   { key: 'active', label: 'Active' },
   { key: 'overdue', label: 'Overdue' },
   { key: 'completed', label: 'Completed' },
+  { key: 'closed', label: 'Closed' },
   { key: 'withdrawn', label: 'Withdrawn' },
 ]
 
@@ -58,6 +59,7 @@ const STATUS: Record<string, { label: string; class: string }> = {
   active: { label: 'active', class: 'bg-brand/10 text-brand' },
   overdue: { label: 'no log 14d+', class: 'bg-accent/20 text-accent-ink' },
   completed: { label: 'completed', class: 'bg-brand-dark text-white' },
+  closed: { label: 'closed', class: 'bg-ink/75 text-white' },
   withdrawn: { label: 'withdrawn', class: 'bg-ink/[0.07] text-ink/75' },
 }
 
@@ -106,7 +108,7 @@ const th = 'px-4 py-2.5 font-medium'
     </div>
 
     <!-- Summary -->
-    <dl class="grid gap-3 sm:grid-cols-4">
+    <dl class="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
       <div :class="[card, 'px-4 py-3']">
         <dt class="font-mono text-[10.5px] tracking-[0.08em] text-ink/70 uppercase">Active</dt>
         <dd class="font-mono text-2xl font-medium text-ink">{{ store.summary?.active ?? '–' }}</dd>
@@ -121,6 +123,12 @@ const th = 'px-4 py-2.5 font-medium'
         <dt class="font-mono text-[10.5px] tracking-[0.08em] text-ink/70 uppercase">Completed</dt>
         <dd class="font-mono text-2xl font-medium text-ink">
           {{ store.summary?.completed ?? '–' }}
+        </dd>
+      </div>
+      <div :class="[card, 'px-4 py-3']">
+        <dt class="font-mono text-[10.5px] tracking-[0.08em] text-ink/70 uppercase">Closed</dt>
+        <dd class="font-mono text-2xl font-medium text-ink">
+          {{ store.summary?.closed ?? '–' }}
         </dd>
       </div>
       <div :class="[card, 'px-4 py-3']">

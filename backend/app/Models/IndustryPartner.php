@@ -73,12 +73,32 @@ class IndustryPartner extends Model
     }
 
     /**
-     * Skills this partner needs (pivot importance: 1 preferred, 2 required).
+     * Skills this partner needs, per accepted program (pivot importance: 1 preferred, 2 required).
      *
      * @return BelongsToMany<Skill, $this>
      */
     public function skills(): BelongsToMany
     {
-        return $this->belongsToMany(Skill::class, 'partner_skill')->withPivot('importance');
+        return $this->belongsToMany(Skill::class, 'partner_skill')->withPivot(['importance', 'program_id']);
+    }
+
+    /**
+     * Programs this partner accepts interns from. Intern slots stay one shared pool.
+     *
+     * @return BelongsToMany<Program, $this>
+     */
+    public function programs(): BelongsToMany
+    {
+        return $this->belongsToMany(Program::class, 'partner_programs');
+    }
+
+    /**
+     * Preferred personality traits (informational only).
+     *
+     * @return HasMany<PartnerTraitPreference, $this>
+     */
+    public function traitPreferences(): HasMany
+    {
+        return $this->hasMany(PartnerTraitPreference::class);
     }
 }

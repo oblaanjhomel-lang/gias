@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Exceptions;
+
+use Illuminate\Http\JsonResponse;
+use RuntimeException;
+
+/**
+ * A student who hasn't submitted both assessments can't be recommended (409).
+ */
+class AssessmentIncompleteException extends RuntimeException
+{
+    /**
+     * @param  array{skills: string, personality: string, ready: bool}  $status
+     */
+    public function __construct(public readonly string $studentName, public readonly array $status)
+    {
+        parent::__construct("{$studentName} hasn't completed the skills and personality assessments.");
+    }
+
+    public function render(): JsonResponse
+    {
+        return response()->json([
+            'message' => $this->getMessage(),
+            'reason' => 'assessment_incomplete',
+            'status' => $this->status,
+        ], 409);
+    }
+}

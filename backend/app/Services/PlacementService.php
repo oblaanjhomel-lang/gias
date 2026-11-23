@@ -18,11 +18,15 @@ use Illuminate\Validation\ValidationException;
 /**
  * The ONLY place a deployment is created: a Coordinator (own program) or Admin action.
  * Each placement records the partner's rank under each algorithm and a snapshot of the
- * recommendation at that moment, for evaluation.
+ * recommendation at that moment, for evaluation. Module 5R: only a student who has submitted
+ * both assessments can be placed (422 otherwise).
  */
 class PlacementService
 {
-    public function __construct(private readonly RecommendationService $recommendations) {}
+    public function __construct(
+        private readonly RecommendationService $recommendations,
+        private readonly AssessmentStatusService $assessmentStatus,
+    ) {}
 
     /**
      * Ids are USER ids of the student and the partner.
@@ -56,13 +60,20 @@ class PlacementService
     {
         $prepared = [];
         foreach ($items as $i => $item) {
-            $prepared[$i] = $this->prepare(
-                $actor,
-                User::query()->where('role', UserRole::Student)->findOrFail($item['student_id']),
-                User::query()->where('role', UserRole::Partner)->findOrFail($item['partner_id']),
-                $item['algorithm'] ?? null,
-                $item['start_date'],
-            );
+            $studentUser = User::query()->where('role', UserRole::Student)->findOrFail($item['student_id']);
+            try {
+                $prepared[$i] = $this->prepare(
+                    $actor,
+                    $studentUser,
+                    User::query()->where('role', UserRole::Partner)->findOrFail($item['partner_id']),
+                    $item['algorithm'] ?? null,
+                    $item['start_date'],
+                );
+            } catch (ValidationException $e) {
+                throw ValidationException::withMessages([
+                    "items.{$i}" => 'Item '.($i + 1)." ({$studentUser->name}): ".collect($e->errors())->flatten()->first().' Nothing was placed.',
+                ]);
+            }
         }
 
         return DB::transaction(function () use ($actor, $prepared) {
@@ -110,6 +121,11 @@ class PlacementService
     private function prepare(User $actor, User $studentUser, User $partnerUser, ?string $algorithm, string $startDate): array
     {
         Gate::forUser($actor)->authorize('manageStudent', $studentUser);
+
+        $student = $studentUser->student()->first();
+        if ($student && ! $this->assessmentStatus->isReady($student)) {
+            $this->fail('student_id', "{$studentUser->name} hasn't completed the skills and personality assessments.");
+        }
 
         $result = $this->recommendations->recommendFor($studentUser, $actor);
         $snapshot = $this->recommendations->snapshot($result);

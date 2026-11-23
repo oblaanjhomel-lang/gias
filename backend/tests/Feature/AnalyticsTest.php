@@ -113,15 +113,33 @@ class AnalyticsTest extends TestCase
         $this->assertSame(['Alpha Corp', 'Beta Inc'], array_column($data['top_partners'], 'company'));
         $this->assertSame(4.2, $data['top_partners'][0]['avg_final_rating']);
 
+        // Module 5R: skills are per program; with no program chosen every program's skills are
+        // listed, tagged with the program (here all BSIT). Ties sort by program, then skill.
         $gap = $data['skills_gap'];
-        $this->assertSame(['skill' => 'Networking', 'partners_need' => 1, 'students_have' => 0, 'gap' => 1], $gap[0]);
-        $this->assertSame(['skill' => 'GIS & mapping', 'partners_need' => 0, 'students_have' => 1, 'gap' => -1], end($gap));
+        $this->assertSame(['program' => 'BSIT', 'skill' => 'Database & SQL', 'partners_need' => 1, 'students_have' => 0, 'gap' => 1], $gap[0]);
+        $this->assertSame(['program' => 'BSIT', 'skill' => 'Networking', 'partners_need' => 1, 'students_have' => 0, 'gap' => 1], $gap[1]);
+        $this->assertSame(['program' => 'BSIT', 'skill' => 'GIS & mapping', 'partners_need' => 0, 'students_have' => 1, 'gap' => -1], end($gap));
         $web = collect($gap)->firstWhere('skill', 'Web development (PHP/Laravel)');
         $this->assertSame([2, 2, 0], [$web['partners_need'], $web['students_have'], $web['gap']]);
         $gaps = array_column($gap, 'gap');
         $sorted = $gaps;
         rsort($sorted);
         $this->assertSame($sorted, $gaps);
+    }
+
+    /** Revision R2: a closed deployment is finished, exactly like a completed one. */
+    public function test_closed_deployments_count_as_finished(): void
+    {
+        $programsCsv = fn () => $this->actingAs($this->admin)->get('/api/reports/programs?format=csv')->assertOk()->streamedContent();
+        $whileCompleted = $programsCsv();
+
+        $this->d['s3']->update(['status' => DeploymentStatus::Closed, 'closed_at' => now()]);
+        $this->assertSame($whileCompleted, $programsCsv()); // per-program completion rate unchanged
+
+        $overview = $this->overview();
+        $this->assertSame(['rate' => 50, 'completed' => 1, 'active_past_required' => 1], $overview['kpis']['completion_rate']);
+        $this->assertSame(4, $overview['kpis']['placements']);
+        $this->assertSame(1, $overview['evaluation']['evaluated']);
     }
 
     public function test_evaluation_uses_the_final_summary_in_scope(): void

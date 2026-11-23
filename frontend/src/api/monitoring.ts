@@ -1,10 +1,13 @@
 import http from '@/lib/http'
 import type { PaginationMeta, Program } from '@/types/accounts'
 import type {
+  CloseCheck,
+  CloseImpact,
   DeploymentDetail,
   MonitoringFilter,
   MonitoringRow,
   MonitoringSummary,
+  WeeklyReport,
 } from '@/types/monitoring'
 
 export interface MonitoringQuery {
@@ -62,5 +65,46 @@ export async function updateRequiredHours(programId: number, hours: number): Pro
     `/api/admin/programs/${programId}/required-hours`,
     { required_ojt_hours: hours },
   )
+  return data.data
+}
+
+/** Would marking this deployment completed close it? Never writes. */
+export async function completionCloseImpact(id: number): Promise<CloseImpact> {
+  const { data } = await http.get<{ data: CloseImpact }>(
+    `/api/monitoring/deployments/${id}/close-impact`,
+  )
+  return data.data
+}
+
+/** Revision R3: each closing condition and whether "Close now" is allowed. */
+export async function closeCheck(id: number): Promise<CloseCheck> {
+  const { data } = await http.get<{ data: CloseCheck }>(
+    `/api/monitoring/deployments/${id}/close-check`,
+  )
+  return data.data
+}
+
+/** Revision R3: closed → completed, with a reason (10–500 characters). */
+export async function reopenDeployment(id: number, reason: string): Promise<DeploymentDetail> {
+  const { data } = await http.post<{ data: DeploymentDetail }>(
+    `/api/monitoring/deployments/${id}/reopen`,
+    { reason },
+  )
+  return data.data
+}
+
+/** Revision R3: close a completed deployment whose four conditions already hold. */
+export async function closeNow(id: number): Promise<DeploymentDetail> {
+  const { data } = await http.post<{ data: DeploymentDetail }>(
+    `/api/monitoring/deployments/${id}/close-now`,
+  )
+  return data.data
+}
+
+/** Revision R3: unlock a signed report for correction (signed → returned, with a note). */
+export async function unlockReport(id: number, note: string): Promise<WeeklyReport> {
+  const { data } = await http.post<{ data: WeeklyReport }>(`/api/monitoring/reports/${id}/unlock`, {
+    note,
+  })
   return data.data
 }

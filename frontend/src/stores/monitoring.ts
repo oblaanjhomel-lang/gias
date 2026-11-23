@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import * as monitoringApi from '@/api/monitoring'
 import * as placementsApi from '@/api/placements'
-import { errorMessage } from '@/lib/apiErrors'
+import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import type { PaginationMeta } from '@/types/accounts'
 import type {
   DeploymentDetail,
@@ -129,11 +129,66 @@ export const useMonitoringStore = defineStore('monitoring', {
       this.working = true
       try {
         this.detail = await monitoringApi.completeDeployment(this.detail.id, options)
-        this.notice = `Marked ${this.detail.student.name}’s deployment as completed.`
+        this.notice =
+          `Marked ${this.detail.student.name}’s deployment as completed.` +
+          (this.detail.status === 'closed'
+            ? ' All requirements were met, so it closed automatically.'
+            : '')
         await this.load()
         return null
       } catch (e) {
         return errorMessage(e)
+      } finally {
+        this.working = false
+      }
+    },
+
+    /** Revision R3: reopen a closed deployment for corrections. Error message, or null. */
+    async reopen(reason: string): Promise<string | null> {
+      if (!this.detail) return null
+      this.working = true
+      try {
+        this.detail = await monitoringApi.reopenDeployment(this.detail.id, reason)
+        this.notice = `Reopened ${this.detail.student.name}’s deployment for corrections. ${this.detail.partner.company_name} can see it again until it closes.`
+        await this.load()
+        return null
+      } catch (e) {
+        return errorMessage(e)
+      } finally {
+        this.working = false
+      }
+    },
+
+    /** Revision R3: close now (all four conditions hold). Error message, or null. */
+    async closeNow(): Promise<string | null> {
+      if (!this.detail) return null
+      this.working = true
+      try {
+        this.detail = await monitoringApi.closeNow(this.detail.id)
+        this.notice = `Closed ${this.detail.student.name}’s deployment.`
+        await this.load()
+        return null
+      } catch (e) {
+        const fields = validationErrors(e)
+        return fields?.conditions ?? errorMessage(e)
+      } finally {
+        this.working = false
+      }
+    },
+
+    /** Revision R3: unlock a signed report for correction. Error message, or null. */
+    async unlockReport(reportId: number, note: string): Promise<string | null> {
+      if (!this.detail) return null
+      this.working = true
+      try {
+        const report = await monitoringApi.unlockReport(reportId, note)
+        this.detail = await monitoringApi.getDeployment(this.detail.id)
+        this.notice = `Unlocked week ${report.week_number} for correction. The intern and the partner were told.`
+        await this.load()
+        return null
+      } catch (e) {
+        const fields = validationErrors(e)
+        return fields?.note ?? fields?.deployment ?? fields?.status ?? errorMessage(e)
       } finally {
         this.working = false
       }

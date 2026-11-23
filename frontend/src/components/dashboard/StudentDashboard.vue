@@ -47,6 +47,8 @@ function stepText(step: NextStep): { title: string; detail: string; to: string }
 
 const lede = computed(() => {
   if (!stats.value) return ''
+  if (stats.value.deployment_status === 'closed')
+    return 'Your OJT is complete and closed. Your records stay available to you.'
   if (stats.value.deployment_status === 'completed')
     return 'You have completed your OJT. Congratulations!'
   const hours =
@@ -75,15 +77,15 @@ const reportStatus: Record<string, string> = {
       >
         <h2 class="font-serif text-xl font-semibold text-ink">No placement yet</h2>
         <p class="mx-auto mt-2 max-w-md text-sm text-ink/70">
-          Your OJT Coordinator assigns your Industry Partner. Meanwhile, keep your skills up to date
-          so the recommendations fit you, and explore partners near you.
+          Your OJT Coordinator assigns your Industry Partner. Complete your skills assessment and
+          personality questionnaire to be considered for placement, and explore partners near you.
         </p>
         <div class="mt-5 flex justify-center gap-3">
           <RouterLink
-            to="/student/skills"
+            to="/student/assessments"
             class="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
-            Update my skills
+            My assessments
           </RouterLink>
           <RouterLink
             to="/student/map"
@@ -106,9 +108,15 @@ const reportStatus: Record<string, string> = {
       />
       <StatCard
         label="Deployment"
-        :value="stats.deployment_status === 'active' ? 'Active' : 'Completed'"
+        :value="
+          stats.deployment_status === 'active'
+            ? 'Active'
+            : stats.deployment_status === 'closed'
+              ? 'Closed'
+              : 'Completed'
+        "
         :note="`${stats.partner.company}, ${stats.partner.city}`"
-        :tone="stats.deployment_status === 'completed' ? 'ok' : 'neutral'"
+        :tone="stats.deployment_status === 'active' ? 'neutral' : 'ok'"
       />
       <StatCard
         label="Weeks remaining"

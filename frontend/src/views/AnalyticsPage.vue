@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import * as programsApi from '@/api/programs'
 import * as reportsApi from '@/api/reports'
+import AssistantUsageCard from '@/components/assistant/AssistantUsageCard.vue'
 import BarList from '@/components/charts/BarList.vue'
 import ColumnTrend from '@/components/charts/ColumnTrend.vue'
 import HistogramChart from '@/components/charts/HistogramChart.vue'
@@ -470,7 +471,8 @@ const selectClass =
             Skills gap
           </h2>
           <p class="mt-0.5 text-[13px] text-ink/65">
-            Partners needing a skill vs. active students who have it
+            Partners needing a program skill vs. that program’s active students who have it
+            (assessed level)
           </p>
           <div v-if="skeleton" class="mt-4 h-48 animate-pulse rounded bg-ink/10" />
           <table v-else class="mt-3 w-full text-left text-sm">
@@ -485,8 +487,15 @@ const selectClass =
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in skillsTop" :key="row.skill" class="border-b border-ink/5">
-                <th scope="row" class="py-2 font-normal text-ink">{{ row.skill }}</th>
+              <tr
+                v-for="row in skillsTop"
+                :key="`${row.program}-${row.skill}`"
+                class="border-b border-ink/5"
+              >
+                <th scope="row" class="py-2 font-normal text-ink">
+                  {{ row.skill }}
+                  <span class="ml-1 font-mono text-[11px] text-ink/60">{{ row.program }}</span>
+                </th>
                 <td class="py-2 text-right font-mono text-[13px]">{{ row.partners_need }}</td>
                 <td class="py-2 text-right font-mono text-[13px]">{{ row.students_have }}</td>
                 <td class="py-2 text-right font-mono text-[13px]">
@@ -624,5 +633,7 @@ const selectClass =
         </li>
       </ul>
     </section>
+
+    <AssistantUsageCard v-if="isAdmin" />
   </div>
 </template>

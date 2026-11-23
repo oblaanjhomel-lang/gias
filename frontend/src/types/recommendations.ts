@@ -1,4 +1,5 @@
 // Mirrors backend RecommendationService output (via RecommendationResource), placements and suggestions.
+import type { AssessmentReadiness, Trait, TraitResult } from '@/types/assessments'
 import type { Level } from '@/types/skills'
 
 export type Algorithm = 'cos' | 'wsm' | 'fuzzy'
@@ -30,6 +31,8 @@ export interface PlacementStudent {
   top_skills: { name: string; level: Level }[]
   skills_count: number
   placement: PlacementInfo | null
+  /** Module 5R: only "ready" students (both tests submitted) can be ranked or placed. */
+  assessment: AssessmentReadiness
 }
 
 export interface RankedPartner {
@@ -123,6 +126,11 @@ export interface RecommendationResult {
   agreement: { all_agree: boolean; top: Record<Algorithm, number | null> }
   excluded: { id: number; company_name: string; city: string; intern_slots: number }[]
   explanations: Explanation[]
+  /** Coordinators/admins only. Informational: never an input to any score. */
+  personality: {
+    student: TraitResult[] | null
+    partners: { partner_id: number; preferred_traits: Trait[] }[]
+  }
 }
 
 export interface DraftProposal {
@@ -136,11 +144,18 @@ export interface DraftPlan {
   algorithm: Algorithm
   proposals: DraftProposal[]
   unassigned: { id: number; name: string; program: string | null }[]
+  /** Unplaced students who haven't submitted both assessments (left out of the draft). */
+  not_assessed: {
+    id: number
+    name: string
+    program: string | null
+    assessment: AssessmentReadiness
+  }[]
 }
 
 export interface DeploymentRecord {
   id: number
-  status: 'active' | 'completed' | 'withdrawn'
+  status: 'active' | 'completed' | 'closed' | 'withdrawn'
   student: { id: number; name: string }
   partner: { id: number; company_name: string }
   algorithm_used: Algorithm | 'manual' | null
@@ -169,9 +184,11 @@ export interface PartnerSuggestion {
   score: number
 }
 
-/** Partner view (top 3 by WSM): name and program only. */
-export interface MatchingStudent {
-  name: string
-  program: string | null
-  score: number
+/** Partner view (Revision R2): counts per accepted program only, never per-student data. */
+export interface PartnerFitSummary {
+  program: { code: string; name: string }
+  /** Assessed (both tests submitted), unplaced students in the program. */
+  assessed_unplaced: number
+  /** Of those, how many score ≥ the fit threshold on WSM for this partner. */
+  good_fit: number
 }

@@ -24,12 +24,17 @@ use Illuminate\Validation\ValidationException;
  *  Partner:      draft (partial ratings OK) → submitted (all six, sets partner_mean + snapshot)
  *  Coordinator:  submitted → reviewed (needs coordinator_rating; final = 0.70·mean + 0.30·rating)
  *                submitted → returned (note) → partner edits and resubmits
- *                reviewed → submitted (reopen; not once the deployment is completed)
+ *                reviewed → submitted (reopen; not once the deployment is completed or closed)
+ *  Closed deployment (Revision R2): every coordinator action answers 422. Reviewing a FINAL
+ *  evaluation runs the automatic-close check after its own commit.
  *  Student:      sees REVIEWED evaluations only.
  */
 class EvaluationService
 {
-    public function __construct(private readonly DeploymentMonitoringService $monitoring) {}
+    public function __construct(
+        private readonly DeploymentMonitoringService $monitoring,
+        private readonly DeploymentClosureService $closure,
+    ) {}
 
     /** @return array<string, string> key => label, in order */
     public static function criteria(): array
@@ -215,7 +220,7 @@ class EvaluationService
     // Coordinator / admin
 
     /**
-     * Deployments in scope (active or completed) with their evaluation of `type`, plus counts.
+     * Deployments in scope (active, completed or closed) with their evaluation of `type`, plus counts.
      *
      * @param  array{type?: string|null, status?: string|null, search?: string|null, program_id?: int|null}  $filters
      * @return array{deployments: LengthAwarePaginator<int, Deployment>, counts: array<string, int>, type: EvaluationType}
@@ -229,7 +234,7 @@ class EvaluationService
         $isAdmin = $viewer->role === UserRole::Admin;
 
         $base = fn () => $this->monitoring->inScope($viewer)
-            ->whereIn('deployments.status', [DeploymentStatus::Active, DeploymentStatus::Completed])
+            ->whereIn('deployments.status', [DeploymentStatus::Active, DeploymentStatus::Completed, DeploymentStatus::Closed])
             ->when($isAdmin && ($filters['program_id'] ?? null), fn (Builder $q) => $q->whereHas(
                 'student.user', fn (Builder $u) => $u->where('program_id', (int) $filters['program_id']),
             ));
@@ -288,6 +293,7 @@ class EvaluationService
     {
         DB::transaction(function () use ($evaluation, $rating, $note) {
             $locked = $this->lock($evaluation);
+            DeploymentClosureService::ensureNotClosed($locked->deployment);
             $this->ensureStatus($locked, EvaluationStatus::Submitted, 'rated');
             $locked->update(['coordinator_rating' => $rating, 'coordinator_note' => $note]);
         });
@@ -299,6 +305,7 @@ class EvaluationService
     {
         DB::transaction(function () use ($actor, $evaluation) {
             $locked = $this->lock($evaluation);
+            DeploymentClosureService::ensureNotClosed($locked->deployment);
             $this->ensureStatus($locked, EvaluationStatus::Submitted, 'reviewed');
 
             if ($locked->coordinator_rating === null) {
@@ -314,6 +321,10 @@ class EvaluationService
             EvaluationReviewed::dispatch($locked);
         });
 
+        if ($evaluation->type === EvaluationType::Final) {
+            $this->closure->check($evaluation->deployment, DeploymentClosureService::TRIGGER_EVALUATION_REVIEWED, $actor);
+        }
+
         return $this->detail($evaluation->refresh());
     }
 
@@ -321,6 +332,7 @@ class EvaluationService
     {
         DB::transaction(function () use ($evaluation) {
             $locked = $this->lock($evaluation);
+            DeploymentClosureService::ensureNotClosed($locked->deployment);
             $this->ensureStatus($locked, EvaluationStatus::Reviewed, 'reopened');
 
             if ($locked->deployment->status === DeploymentStatus::Completed) {
@@ -337,6 +349,7 @@ class EvaluationService
     {
         DB::transaction(function () use ($evaluation, $note) {
             $locked = $this->lock($evaluation);
+            DeploymentClosureService::ensureNotClosed($locked->deployment);
             $this->ensureStatus($locked, EvaluationStatus::Submitted, 'returned');
 
             $locked->update(['status' => EvaluationStatus::Returned, 'return_note' => $note]);

@@ -133,9 +133,9 @@ class EvaluationTest extends TestCase
         $this->asPartner()->putJson($this->url('final'), ['ratings' => ['quality' => 4]])
             ->assertUnprocessable()->assertJsonValidationErrors('type');
 
+        // Revision R2: a withdrawn (or closed) intern's records are out of the partner's scope → 403.
         $this->deployment->update(['status' => DeploymentStatus::Withdrawn]);
-        $this->putJson($this->url('midterm'), ['ratings' => ['quality' => 4]])
-            ->assertUnprocessable()->assertJsonValidationErrors('deployment');
+        $this->putJson($this->url('midterm'), ['ratings' => ['quality' => 4]])->assertForbidden();
 
         $this->as($this->student->user)->putJson($this->url('midterm'), ['ratings' => []])->assertForbidden(); // role
     }

@@ -22,7 +22,7 @@ class MonitoringListRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'filter' => ['nullable', Rule::in(['all', 'active', 'overdue', 'completed', 'withdrawn'])],
+            'filter' => ['nullable', Rule::in(['all', 'active', 'overdue', 'completed', 'closed', 'withdrawn'])],
             'search' => ['nullable', 'string', 'max:100'],
             'program_id' => ['nullable', 'integer', Rule::exists('programs', 'id')],
             'province' => ['nullable', Rule::enum(Province::class)],

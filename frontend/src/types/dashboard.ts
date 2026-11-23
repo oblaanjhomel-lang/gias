@@ -29,6 +29,8 @@ export interface CoordinatorDashboard {
     open_slots: number
     overdue_interns: number
     unplaced_students: number
+    /** Module 5R: active students who haven't submitted both assessments. */
+    not_yet_assessed: number
   }
   /** The last row has unplaced: true (company null, interns = unplaced students). */
   interns_by_partner: {
@@ -44,6 +46,9 @@ export interface CoordinatorDashboard {
     overdue_interns: number
     unplaced_students: number
     evaluations_to_review: number
+    /** true while the program has no published skills test / personality test. */
+    publish_skills_test: boolean
+    publish_personality_test: boolean
   }
 }
 
@@ -78,7 +83,7 @@ export interface StudentDashboard {
     signed_hours: number
     required_hours: number
     pending_hours: number
-    deployment_status: 'active' | 'completed'
+    deployment_status: 'active' | 'completed' | 'closed'
     partner: { company: string; city: string }
     last_report_period_end: string | null
     last_report_status: string | null
@@ -96,3 +101,20 @@ export interface StudentDashboard {
 }
 
 export type Dashboard = AdminDashboard | CoordinatorDashboard | PartnerDashboard | StudentDashboard
+
+/** GET /api/partner/hosting-history (Revision R3): counts only, newest term first. */
+export interface HostingHistoryRow {
+  term_key: string
+  term_label: string
+  program: { code: string; name: string }
+  hosted: number
+  /** Completed + closed. */
+  completed: number
+  withdrawn: number
+  active: number
+}
+
+export interface HostingHistory {
+  rows: HostingHistoryRow[]
+  totals: { hosted: number; completed: number; withdrawn: number; active: number }
+}

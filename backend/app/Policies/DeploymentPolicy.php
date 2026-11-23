@@ -22,4 +22,10 @@ class DeploymentPolicy
     {
         return $this->view($user, $deployment);
     }
+
+    /** Reopen a closed deployment / close one now (Revision R3): same scope as monitoring. */
+    public function reopen(User $user, Deployment $deployment): bool
+    {
+        return $this->view($user, $deployment);
+    }
 }

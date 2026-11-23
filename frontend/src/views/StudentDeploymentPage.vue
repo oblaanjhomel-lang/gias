@@ -30,6 +30,18 @@ onMounted(load)
 const progress = computed(() => deployment.value?.progress ?? null)
 const weeks = computed(() => deployment.value?.weeks ?? [])
 const isActive = computed(() => deployment.value?.status === 'active')
+const isClosed = computed(() => deployment.value?.status === 'closed')
+
+/**
+ * Active: draft / returned reports. Completed: only a RETURNED report can still be corrected and
+ * resubmitted (hours fixed before it closes). Closed or withdrawn: read-only.
+ */
+function canEdit(report: WeeklyReport | null): boolean {
+  const status = deployment.value?.status
+  if (report === null) return status === 'active'
+  if (status === 'active') return ['draft', 'returned'].includes(report.status)
+  return status === 'completed' && report.status === 'returned'
+}
 
 /** The first started week with no report yet. */
 const nextWeek = computed(() => weeks.value.find((w) => w.report_id === null)?.week_number ?? null)
@@ -38,6 +50,7 @@ const STATUS_PILL: Record<string, string> = {
   active: 'bg-brand/10 text-brand',
   overdue: 'bg-accent/20 text-accent-ink',
   completed: 'bg-brand-dark text-white',
+  closed: 'bg-ink/75 text-white',
   withdrawn: 'bg-ink/[0.07] text-ink/75',
 }
 
@@ -96,6 +109,29 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
     </section>
 
     <template v-else-if="deployment && progress">
+      <p
+        v-if="deployment.reopened"
+        role="status"
+        class="rounded-md border-l-[3px] border-accent bg-accent/10 px-4 py-3 text-sm text-ink"
+      >
+        <span class="font-medium">Reopened for corrections:</span> {{ deployment.reopened.reason }}
+      </p>
+
+      <section
+        v-if="isClosed"
+        aria-labelledby="closed-title"
+        class="rounded-[9px] border border-brand/30 bg-brand/5 px-5 py-4"
+      >
+        <h2 id="closed-title" class="font-serif text-lg font-semibold text-ink">
+          Completed and closed
+        </h2>
+        <p class="mt-0.5 text-sm text-ink/80">
+          Your OJT at {{ deployment.partner.company_name }} met every requirement and closed
+          <template v-if="deployment.closed_at">on {{ formatDate(deployment.closed_at) }}</template
+          >. Your reports and evaluations stay available here, read-only.
+        </p>
+      </section>
+
       <div class="grid gap-5 lg:grid-cols-2">
         <!-- Placement -->
         <section aria-labelledby="placement-title" :class="card">
@@ -238,12 +274,10 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                     <button
                       type="button"
                       class="rounded px-2 py-1 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-brand"
-                      :aria-label="`${isActive && ['draft', 'returned'].includes(report.status) ? 'Edit' : 'View'} week ${report.week_number}`"
+                      :aria-label="`${canEdit(report) ? 'Edit' : 'View'} week ${report.week_number}`"
                       @click="openReport(report)"
                     >
-                      {{
-                        isActive && ['draft', 'returned'].includes(report.status) ? 'Edit' : 'View'
-                      }}
+                      {{ canEdit(report) ? 'Edit' : 'View' }}
                     </button>
                   </td>
                 </tr>
@@ -268,7 +302,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
       v-if="dialogOpen && deployment"
       :weeks="weeks"
       :report="editing"
-      :locked="!isActive"
+      :locked="!canEdit(editing)"
       :default-week="nextWeek"
       @close="dialogOpen = false"
       @saved="onSaved"

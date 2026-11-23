@@ -2,6 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Enums\AssessmentKind;
+use App\Enums\AssessmentStatus;
+use App\Enums\AttemptStatus;
 use App\Enums\DeploymentStatus;
 use App\Enums\EvaluationStatus;
 use App\Enums\EvaluationType;
@@ -10,7 +13,10 @@ use App\Enums\Province;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Enums\WeeklyReportStatus;
+use App\Models\Assessment;
+use App\Models\AssessmentAttempt;
 use App\Models\Deployment;
+use App\Models\DeploymentStatusEvent;
 use App\Models\Evaluation;
 use App\Models\IndustryPartner;
 use App\Models\Program;
@@ -19,11 +25,14 @@ use App\Models\Skill;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\WeeklyReport;
+use App\Services\AttemptService;
 use App\Services\EvaluationService;
 use App\Services\WeeklyReportService;
 use App\Support\AcademicTerm;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Clickbar\Magellan\Data\Geometries\Point;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +47,10 @@ use RuntimeException;
  *
  * Idempotent (updateOrCreate on email) and deterministic (fixed random seed).
  * Every demo account's password is "password".
+ *
+ * Module 5R: every program gets its skills, a published skills test and personality
+ * questionnaire (DemoAssessmentBank); partners accept programs and set needs per program;
+ * students' skill levels come from their seeded attempts. Placed students are all "ready".
  */
 class DemoSeeder extends Seeder
 {
@@ -130,113 +143,246 @@ class DemoSeeder extends Seeder
             $partners = $this->partners();
             $students = $this->students($programs);
             $deployments = $this->deployments($students, $partners, $coordinators);
-            $this->partnerSkills();
-            $this->studentSkills($students);
+            $tests = $this->programTests($programs, $coordinators);
+            mt_srand(20261124); // tests are only built on the first run: re-seed so later data stays the same
+            $this->partnerProfiles($programs);
+            $this->studentAttempts($students, $tests);
             $this->weeklyReports($deployments);
             $this->evaluations($deployments);
+            $this->closures($deployments);
             $this->algorithmData($deployments);
             $this->history($programs, $partners, $coordinators);
             $this->feedback($students, $coordinators);
         });
     }
 
-    /** Short codes → SkillSeeder names. */
-    private const SKILL = [
-        'web' => 'Web development (PHP/Laravel)',
-        'frontend' => 'Frontend (Vue/React)',
-        'database' => 'Database & SQL',
-        'networking' => 'Networking',
-        'support' => 'Technical support',
-        'hardware' => 'Hardware troubleshooting',
-        'gis' => 'GIS & mapping',
-        'data' => 'Data analysis',
-        'ui' => 'Graphic & UI design',
-        'mobile' => 'Mobile development',
-        'security' => 'Cybersecurity basics',
-        'writing' => 'Technical writing',
-    ];
+    // ---- Module 5R: per-program skills, tests, partner profiles and attempts ----
 
-    /** What each demo partner needs (2 = required, 1 = preferred), by the kind of organisation. */
-    private const PARTNER_SKILLS = [
-        'Davao Agri-Ventures Packing Plant' => ['data' => 2, 'writing' => 1, 'support' => 1, 'database' => 1],
-        'Tagum City IT Solutions Hub' => ['web' => 2, 'frontend' => 2, 'database' => 2, 'ui' => 1, 'mobile' => 1],
-        'Northern Davao Water District' => ['data' => 2, 'networking' => 2, 'support' => 1, 'database' => 1],
-        'Provincial Planning & Development Office' => ['gis' => 2, 'data' => 2, 'writing' => 1],
-        'Samal Island Resort & Hospitality Group' => ['support' => 1, 'ui' => 1, 'web' => 1],
-        'Mindanao Food Processing Corp.' => ['data' => 2, 'writing' => 1, 'database' => 1],
-        'Carmen Municipal Agriculture Office' => ['data' => 2, 'writing' => 2, 'gis' => 1],
-        'Sto. Tomas Cooperative Bank' => ['database' => 2, 'security' => 2, 'support' => 1, 'networking' => 1],
-        'Davao City Digital Services Inc.' => ['web' => 2, 'frontend' => 2, 'mobile' => 2, 'database' => 1, 'security' => 1, 'ui' => 1],
-        'Southern Mindanao Medical Center' => ['database' => 2, 'support' => 2, 'networking' => 1, 'security' => 1],
-        'Kapalong Agri-Tech Cooperative' => ['data' => 2, 'mobile' => 1, 'support' => 1],
-        'Nabunturan Rural Development Office' => ['gis' => 2, 'data' => 1, 'writing' => 1],
-        'Mati Coastal Resource Center' => ['gis' => 2, 'data' => 2, 'writing' => 1],
-        'Mabini Mining Community Relations Office' => ['writing' => 2, 'data' => 1, 'ui' => 1],
-        'B.E. Dujali LGU MIS Division' => ['networking' => 2, 'hardware' => 2, 'support' => 2, 'database' => 1],
-        'Asuncion Integrated Farm School' => ['writing' => 1, 'data' => 1, 'ui' => 1],
-        'Digos Valley Food Corp.' => ['data' => 2, 'writing' => 1, 'database' => 1],
-        'Malita Agro-Industrial Estate' => ['data' => 2, 'gis' => 1, 'writing' => 1],
-        'Pantukan Coastal Enterprises' => ['support' => 2, 'networking' => 1, 'hardware' => 1],
-    ];
+    /** Every placed student (and a few unplaced ones) is "ready": both tests submitted. */
+    private const READY_UNTIL = 48; // student indexes 0..47
 
-    /** Skills students of each program tend to have; others use the default pool. */
-    private const IT_POOL = ['web', 'frontend', 'database', 'networking', 'support', 'hardware', 'mobile', 'security', 'ui'];
+    /** Student indexes with only the skills test submitted. */
+    private const SKILLS_ONLY = [48, 49, 50, 51];
 
-    private const FIELD_SCIENCE_POOL = ['gis', 'data', 'writing', 'ui', 'database'];
+    /** Student index with a skills attempt still in progress (an untimed program's test). */
+    private const IN_PROGRESS = 52;
 
-    private const STUDENT_SKILL_POOLS = [
-        'BSIT' => self::IT_POOL,
-        'BSIS' => self::IT_POOL,
-        'BSDRM' => self::FIELD_SCIENCE_POOL,
-        'BSAF' => self::FIELD_SCIENCE_POOL,
-        'BSMB' => self::FIELD_SCIENCE_POOL,
-        'BSFAS' => self::FIELD_SCIENCE_POOL,
-        'BACOMM' => ['writing', 'ui', 'web', 'data'],
-        'default' => ['data', 'writing', 'ui', 'gis', 'support', 'database'],
-    ];
+    private const TESTS_PUBLISHED_AT = '2026-08-03 09:00:00';
 
-    private function partnerSkills(): void
+    /**
+     * Per program: its skills (from DemoAssessmentBank), a published skills test with every
+     * bank question, and a published personality questionnaire from the template. A program
+     * that already has a published test keeps it (re-runs don't create new versions).
+     *
+     * @param  array<int, int>  $coordinators  program id => coordinator user id
+     * @return array<int, array{skills: Assessment, personality: Assessment}>
+     */
+    private function programTests(Collection $programs, array $coordinators): array
     {
-        $skillIds = Skill::query()->pluck('id', 'name');
+        $tests = [];
+        foreach ($programs as $program) {
+            $bank = DemoAssessmentBank::forProgram($program->code);
+            $skillIds = [];
+            foreach (array_keys($bank) as $name) {
+                $skill = Skill::firstOrCreate(['program_id' => $program->id, 'name' => $name]);
+                $skill->update(['is_active' => true]);
+                $skillIds[$name] = $skill->id;
+            }
+
+            $tests[$program->id] = [
+                'skills' => $this->publishedTest($program, AssessmentKind::Skills, $coordinators, function (Assessment $test) use ($bank, $skillIds) {
+                    $position = 1;
+                    foreach ($bank as $skill => $questions) {
+                        foreach ($questions as $q) {
+                            $item = $test->items()->create(['position' => $position++, 'prompt' => $q[0], 'skill_id' => $skillIds[$skill]]);
+                            $options = [[$q[1], true], [$q[2], false], [$q[3], false], [$q[4], false]];
+                            for ($i = count($options) - 1; $i > 0; $i--) { // deterministic shuffle
+                                $j = mt_rand(0, $i);
+                                [$options[$i], $options[$j]] = [$options[$j], $options[$i]];
+                            }
+                            foreach ($options as $p => [$label, $correct]) {
+                                $item->options()->create(['position' => $p + 1, 'label' => $label, 'is_correct' => $correct]);
+                            }
+                        }
+                    }
+                }),
+                'personality' => $this->publishedTest($program, AssessmentKind::Personality, $coordinators, function (Assessment $test) {
+                    foreach (config('gias.personality_template.items') as $i => $item) {
+                        $test->items()->create(['position' => $i + 1] + $item);
+                    }
+                }),
+            ];
+        }
+
+        return $tests;
+    }
+
+    /**
+     * @param  array<int, int>  $coordinators
+     * @param  Closure(Assessment): void  $fill
+     */
+    private function publishedTest(Program $program, AssessmentKind $kind, array $coordinators, Closure $fill): Assessment
+    {
+        $published = Assessment::query()
+            ->where('program_id', $program->id)->where('kind', $kind)->where('status', AssessmentStatus::Published)->first();
+        if ($published) {
+            return $published;
+        }
+
+        $template = config('gias.personality_template');
+        $test = Assessment::create([
+            'program_id' => $program->id,
+            'kind' => $kind,
+            'version' => (int) Assessment::query()->where('program_id', $program->id)->where('kind', $kind)->max('version') + 1,
+            'title' => $kind === AssessmentKind::Skills ? "{$program->code} skills assessment" : $template['title'],
+            'instructions' => $kind === AssessmentKind::Skills
+                ? 'Choose the best answer for each question. Your level in each skill comes from your score.'
+                : $template['instructions'],
+            'time_limit_minutes' => $kind === AssessmentKind::Skills ? (DemoAssessmentBank::TIME_LIMITS[$program->code] ?? null) : null,
+            'status' => AssessmentStatus::Published,
+            'published_at' => self::TESTS_PUBLISHED_AT,
+            'created_by' => $coordinators[$program->id] ?? null,
+        ] + config('gias.assessments.bands'));
+        $fill($test);
+
+        return $test;
+    }
+
+    /**
+     * Demo partners: the programs they accept, needed skills per program, preferred traits.
+     */
+    private function partnerProfiles(Collection $programs): void
+    {
+        $programIds = $programs->pluck('id', 'code');
         $partners = IndustryPartner::query()
             ->whereHas('user', fn ($q) => $q->where('email', 'like', '%@demo.gias.test'))
             ->get()
             ->keyBy('company_name');
 
-        foreach (self::PARTNER_SKILLS as $company => $needs) {
-            $partners->get($company)?->skills()->sync(
-                collect($needs)->mapWithKeys(fn (int $importance, string $code) => [
-                    $skillIds[self::SKILL[$code]] => ['importance' => $importance],
-                ])->all(),
-            );
+        foreach (DemoAssessmentBank::PARTNERS as $company => $profile) {
+            $partner = $partners->get($company);
+            if (! $partner) {
+                continue;
+            }
+
+            $partner->programs()->sync(array_map(fn (string $code) => $programIds[$code], array_keys($profile['programs'])));
+            DB::table('partner_skill')->where('industry_partner_id', $partner->id)->delete();
+            foreach ($profile['programs'] as $code => $needs) {
+                $skillIds = Skill::query()->where('program_id', $programIds[$code])->pluck('id', 'name');
+                foreach ($needs as $skill => $importance) {
+                    DB::table('partner_skill')->insert([
+                        'industry_partner_id' => $partner->id,
+                        'program_id' => $programIds[$code],
+                        'skill_id' => $skillIds[$skill],
+                        'importance' => $importance,
+                    ]);
+                }
+            }
+
+            $partner->traitPreferences()->delete();
+            foreach ($profile['traits'] as $trait) {
+                $partner->traitPreferences()->create(['trait' => $trait]);
+            }
         }
     }
 
     /**
-     * 2–5 skills per student from their program's pool, with levels 1–3 (deterministic).
+     * Rebuilds the demo students' attempts (their skill levels come only from these):
+     * ready (both submitted, varied answers), skills only, one in progress, the rest none.
      *
      * @param  list<Student>  $students
+     * @param  array<int, array{skills: Assessment, personality: Assessment}>  $tests
      */
-    private function studentSkills(array $students): void
+    private function studentAttempts(array $students, array $tests): void
     {
-        $skillIds = Skill::query()->pluck('id', 'name');
+        AssessmentAttempt::query()->whereIn('student_id', array_map(fn (Student $s) => $s->id, $students))->delete();
+        $scoring = app(AttemptService::class);
 
         foreach ($students as $i => $student) {
-            $code = $student->user->program?->code;
-            $pool = self::STUDENT_SKILL_POOLS[$code] ?? self::STUDENT_SKILL_POOLS['default'];
-            $count = 2 + ($i % 4);
+            $programTests = $tests[$student->user->program_id];
+            $day = CarbonImmutable::parse('2026-08-10 09:00:00')->addDays($i % 14);
 
-            $picked = [];
-            for ($j = 0; $j < min($count, count($pool)); $j++) {
-                $skill = $pool[($i * 2 + $j) % count($pool)]; // consecutive, so always distinct
-                $picked[$skill] = 1 + (($i + $j) % 3);
+            if ($i < self::READY_UNTIL || in_array($i, self::SKILLS_ONLY, true)) {
+                $this->demoAttempt($scoring, $student, $programTests['skills'], $day, $i);
             }
+            if ($i < self::READY_UNTIL) {
+                $this->demoAttempt($scoring, $student, $programTests['personality'], $day->addDay(), $i);
+            }
+            if ($i === self::IN_PROGRESS) {
+                $this->demoAttempt($scoring, $student, $programTests['skills'], CarbonImmutable::now()->subMinutes(10), $i, finish: false);
+            }
+        }
+    }
 
-            $student->skills()->sync(
-                collect($picked)->mapWithKeys(fn (int $level, string $skill) => [
-                    $skillIds[self::SKILL[$skill]] => ['level' => $level],
-                ])->all(),
-            );
+    /**
+     * One attempt with deterministic, student-specific answers. Skills: each skill gets an
+     * "ability" (25–95 % chance per question), so levels vary. Personality: each trait gets a
+     * tendency on the 1–5 scale, answered consistently (reverse-keyed items flipped).
+     */
+    private function demoAttempt(AttemptService $scoring, Student $student, Assessment $test, CarbonImmutable $at, int $i, bool $finish = true): void
+    {
+        $items = $test->items()->with('options')->get();
+        $order = $items->pluck('id')->all();
+        for ($k = count($order) - 1; $k > 0; $k--) {
+            $j = mt_rand(0, $k);
+            [$order[$k], $order[$j]] = [$order[$j], $order[$k]];
+        }
+        $optionOrder = [];
+        foreach ($items as $item) {
+            if ($item->options->isNotEmpty()) {
+                $ids = $item->options->pluck('id')->all();
+                for ($k = count($ids) - 1; $k > 0; $k--) {
+                    $j = mt_rand(0, $k);
+                    [$ids[$k], $ids[$j]] = [$ids[$j], $ids[$k]];
+                }
+                $optionOrder[(string) $item->id] = $ids;
+            }
+        }
+
+        $attempt = AssessmentAttempt::create([
+            'assessment_id' => $test->id,
+            'student_id' => $student->id,
+            'program_id' => $test->program_id,
+            'kind' => $test->kind,
+            'status' => AttemptStatus::InProgress,
+            'started_at' => $at,
+            'expires_at' => $test->time_limit_minutes ? $at->addMinutes($test->time_limit_minutes) : null,
+            'consent_at' => $test->kind === AssessmentKind::Personality ? $at : null,
+            'item_order' => $order,
+            'option_order' => (object) $optionOrder,
+        ]);
+
+        $answers = [];
+        $ability = [];
+        $tendency = [];
+        foreach ($items as $n => $item) {
+            if (! $finish && $n >= intdiv($items->count(), 2)) {
+                break; // in progress: about half answered so far
+            }
+            if ($test->kind === AssessmentKind::Skills) {
+                $ability[$item->skill_id] ??= mt_rand(25, 95);
+                $right = mt_rand(1, 100) <= $ability[$item->skill_id];
+                $option = $right
+                    ? $item->options->firstWhere('is_correct', true)
+                    : $item->options->where('is_correct', false)->values()->get(mt_rand(0, 2));
+                $answers[] = [
+                    'assessment_attempt_id' => $attempt->id, 'assessment_item_id' => $item->id,
+                    'assessment_option_id' => $option->id, 'likert' => null, 'answered_at' => $at,
+                ];
+            } else {
+                $tendency[$item->trait->value] ??= mt_rand(1, 5);
+                $score = max(1, min(5, $tendency[$item->trait->value] + mt_rand(-1, 1)));
+                $answers[] = [
+                    'assessment_attempt_id' => $attempt->id, 'assessment_item_id' => $item->id, 'assessment_option_id' => null,
+                    'likert' => $item->reverse_keyed ? 6 - $score : $score, 'answered_at' => $at,
+                ];
+            }
+        }
+        DB::table('assessment_answers')->insert($answers);
+
+        if ($finish) {
+            $scoring->finalize($attempt, auto: false);
+            $attempt->update(['submitted_at' => $at->addMinutes(25)]);
         }
     }
 
@@ -383,8 +529,9 @@ class DemoSeeder extends Seeder
                 $student = $students[$index];
                 $assignedBy = $coordinators[$student->user->program_id] ?? null;
 
-                if ($index === self::COMPLETED_STUDENT) {
-                    // Finished an earlier (summer) term, so it has enough signed hours.
+                if (in_array($index, self::COMPLETED_STUDENTS, true)) {
+                    // Finished an earlier (summer) term, so it has enough signed hours. closures() then
+                    // closes two of them; ONE_SIGNATURE_AWAY stays completed.
                     $deployments[] = Deployment::updateOrCreate(
                         ['student_id' => $student->id, 'industry_partner_id' => $partner->id],
                         [
@@ -394,6 +541,10 @@ class DemoSeeder extends Seeder
                             'assigned_by' => $assignedBy,
                             'completed_at' => self::COMPLETED_END_DATE.' 17:00:00',
                             'completed_by' => $assignedBy,
+                            'completion_note' => $index === self::ONE_SIGNATURE_AWAY
+                                ? 'Marked completed before the last week was countersigned; the partner will sign it.'
+                                : null,
+                            'closed_at' => null,
                         ],
                     );
 
@@ -425,8 +576,16 @@ class DemoSeeder extends Seeder
 
     // Weekly reports (Module 6)
 
-    /** Student index whose deployment is completed (≥ 486 signed hours). */
-    private const COMPLETED_STUDENT = 0;
+    /**
+     * Student indexes whose (summer-term) deployment is completed. Revision R2: closures() closes
+     * CLOSED_BY (index => trigger); ONE_SIGNATURE_AWAY stays completed with its last week
+     * submitted, one countersignature away from closing (to demo the warning).
+     */
+    private const COMPLETED_STUDENTS = [0, 10, 19];
+
+    private const CLOSED_BY = [0 => 'evaluation_reviewed', 10 => 'report_signed'];
+
+    private const ONE_SIGNATURE_AWAY = 19;
 
     private const COMPLETED_START_DATE = '2026-06-02';
 
@@ -473,7 +632,8 @@ class DemoSeeder extends Seeder
      *  - AWAITING_SIGNATURE: 1..L−1 signed, week L submitted
      *  - RETURNED: 1..L−1 signed, week L returned with a note
      *  - OVERDUE: only 1..L−3 signed (latest ends 22–28 days ago)
-     *  - COMPLETED_STUDENT: weeks 1..13 signed at 40 h (520 h ≥ 486)
+     *  - COMPLETED_STUDENTS: weeks 1..13 signed at 40 h (520 h ≥ 486); ONE_SIGNATURE_AWAY's
+     *    week 13 is still submitted (480 h signed)
      *
      * @param  list<Deployment>  $deployments
      */
@@ -486,6 +646,9 @@ class DemoSeeder extends Seeder
 
             if ($deployment->status === DeploymentStatus::Completed) {
                 $plan = array_fill_keys(range(1, 13), WeeklyReportStatus::Signed);
+                if ($i === self::ONE_SIGNATURE_AWAY) {
+                    $plan[13] = WeeklyReportStatus::Submitted;
+                }
             } else {
                 $lastEnded = 0;
                 while (WeeklyReportService::periodFor($deployment->start_date, $lastEnded + 1)[1]->toDateString() < $today) {
@@ -615,9 +778,12 @@ class DemoSeeder extends Seeder
                 $mean = $complete ? round(array_sum($ratings) / count($ratings), 2) : null;
                 $reviewed = $status === EvaluationStatus::Reviewed;
                 $coordinatorRating = $reviewed ? 3 + ($i % 3) : null;
-                $when = $type === 'midterm'
-                    ? $deployment->start_date->toImmutable()->addWeeks(6)
-                    : now()->toImmutable()->subDays(2);
+                $when = match (true) {
+                    $type === 'midterm' => $deployment->start_date->toImmutable()->addWeeks(6),
+                    // Finished (summer) deployments: final rated a few days before the end date.
+                    $deployment->status === DeploymentStatus::Completed => $deployment->end_date->toImmutable()->subDays(5)->setTime(10, 0),
+                    default => now()->toImmutable()->subDays(2),
+                };
 
                 Evaluation::updateOrCreate(
                     ['deployment_id' => $deployment->id, 'type' => $type],
@@ -646,6 +812,76 @@ class DemoSeeder extends Seeder
         }
     }
 
+    // Closing and reopening (Revisions R2, R3)
+
+    /** R3: closed → reopened → week 9 unlocked → re-signed → closed again. */
+    private const FULL_HISTORY = 10;
+
+    private const FULL_HISTORY_REASON = 'Week 9 hours entered as 80 instead of 8';
+
+    /** R3: closed, then reopened and still open, so the partner sees it and "Close now" can be demoed. */
+    private const REOPENED_NOW = 0;
+
+    private const REOPENED_NOW_REASON = 'The partner asked to correct the supervisor name on the final evaluation';
+
+    /**
+     * CLOSED_BY deployments get their status events as if the named action had been the last one
+     * (written directly, so no notifications are sent while seeding). FULL_HISTORY then goes
+     * through a reopen and closes again; REOPENED_NOW stays reopened (completed, all conditions
+     * met). ONE_SIGNATURE_AWAY stays completed: countersigning its week 13 closes it.
+     *
+     * @param  list<Deployment>  $deployments
+     */
+    private function closures(array $deployments): void
+    {
+        foreach ($deployments as $i => $deployment) {
+            DeploymentStatusEvent::query()->where('deployment_id', $deployment->id)->delete();
+            if (! array_key_exists($i, self::CLOSED_BY)) {
+                continue;
+            }
+
+            $trigger = self::CLOSED_BY[$i];
+            $deployment = $deployment->fresh(['student.user.program', 'industryPartner', 'final', 'weeklyReports']);
+            $reports = $deployment->weeklyReports->keyBy('week_number');
+            $partnerUserId = $deployment->industryPartner->user_id;
+            $coordinatorId = $deployment->assigned_by;
+            [$closedAt, $actorId] = $trigger === 'report_signed'
+                ? [$reports[13]->signed_at, $reports[13]->signed_by]
+                : [$deployment->final->reviewed_at, $deployment->final->reviewed_by];
+            $snapshot = [
+                'signed_hours' => round((float) $deployment->weeklyReports->where('status', WeeklyReportStatus::Signed)->sum('total_hours'), 2),
+                'required_hours' => (int) ($deployment->student->user->program?->required_ojt_hours ?? 486),
+                'pending_reports' => 0,
+                'final_evaluation_status' => EvaluationStatus::Reviewed->value,
+            ];
+            $event = fn (string $type, CarbonInterface $at, string $trigger, ?int $actor, ?string $reason = null) => DeploymentStatusEvent::create([
+                'deployment_id' => $deployment->id, 'type' => $type, 'occurred_at' => $at, 'trigger' => $trigger,
+                'reason' => $reason, 'actor_id' => $actor, 'snapshot' => $snapshot,
+            ]);
+
+            $event(DeploymentStatusEvent::CLOSED, $closedAt, $trigger, $actorId);
+
+            if ($i === self::REOPENED_NOW) {
+                $event(DeploymentStatusEvent::REOPENED, now()->subDay()->setTime(9, 30), 'reopen', $coordinatorId, self::REOPENED_NOW_REASON);
+                $deployment->update(['status' => DeploymentStatus::Completed, 'closed_at' => null]);
+
+                continue;
+            }
+
+            if ($i === self::FULL_HISTORY) {
+                // Reopened, week 9 unlocked and corrected by the student, countersigned again → closed.
+                $reopenedAt = CarbonImmutable::parse($closedAt)->addDays(21)->setTime(9, 0);
+                $resignedAt = $reopenedAt->addDays(3)->setTime(15, 0);
+                $event(DeploymentStatusEvent::REOPENED, $reopenedAt, 'reopen', $coordinatorId, self::FULL_HISTORY_REASON);
+                $reports[9]->update(['signed_by' => $partnerUserId, 'signed_at' => $resignedAt, 'submitted_at' => $resignedAt->subDay()]);
+                $event(DeploymentStatusEvent::CLOSED, $resignedAt, 'report_signed', $partnerUserId);
+                $closedAt = $resignedAt;
+            }
+
+            $deployment->update(['status' => DeploymentStatus::Closed, 'closed_at' => $closedAt]);
+        }
+    }
+
     /**
      * Mostly 3–5 with an occasional 2 (deterministic).
      *
@@ -666,7 +902,7 @@ class DemoSeeder extends Seeder
 
     /**
      * Completed deployments in the 4 terms before START_DATE's term, oldest first. The last of
-     * those terms (Midyear) also holds COMPLETED_STUDENT's deployment, so it shows 78.
+     * those terms (Midyear) also holds the COMPLETED_STUDENTS' deployments, so it shows 80.
      */
     private const HISTORY = [48, 55, 63, 77];
 

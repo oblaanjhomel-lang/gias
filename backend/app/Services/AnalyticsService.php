@@ -168,7 +168,7 @@ class AnalyticsService
         $agg = $this->deployments($scope)->selectRaw(
             'count(*) as placements, '
             .'avg(ST_Distance(s.home_location::geography, ip.location::geography)) / 1000 as avg_km, '
-            ."count(*) filter (where d.status = 'completed') as completed, "
+            ."count(*) filter (where d.status in ('completed', 'closed')) as completed, "
             ."count(*) filter (where d.status = 'active' and ".self::SIGNED_SQL.' >= '.self::REQUIRED_SQL.') as active_past'
         )->first();
 
@@ -358,43 +358,43 @@ class AnalyticsService
     }
 
     /**
-     * Per active skill: active partners needing it (required or preferred) vs active students
-     * in scope who have it. Sorted by gap, largest first.
+     * Per active skill (Module 5R: skills belong to a program): active partners needing it for
+     * that program vs active students OF that program who have it (assessment levels).
+     * With a program in scope only that program's skills; otherwise every program's, each row
+     * tagged with its program. Sorted by gap, largest first.
      *
      * @param  array<string, mixed>  $scope
-     * @return list<array{skill: string, partners_need: int, students_have: int, gap: int}>
+     * @return list<array{program: string, skill: string, partners_need: int, students_have: int, gap: int}>
      */
     private function skillsGap(array $scope): array
     {
         $need = 'select count(*) from partner_skill ps join industry_partners ip on ip.id = ps.industry_partner_id '
-            ."join users pu on pu.id = ip.user_id where ps.skill_id = sk.id and pu.status = 'active'";
+            ."join users pu on pu.id = ip.user_id where ps.skill_id = sk.id and ps.program_id = sk.program_id and pu.status = 'active'";
         $have = 'select count(*) from student_skill ss join students s on s.id = ss.student_id '
-            ."join users u on u.id = s.user_id where ss.skill_id = sk.id and u.role = 'student' and u.status = 'active'";
+            ."join users u on u.id = s.user_id where ss.skill_id = sk.id and u.program_id = sk.program_id and u.role = 'student' and u.status = 'active'";
         $bindings = [];
         if ($scope['province']) {
             $need .= ' and ip.province = ?';
             $bindings[] = $scope['province'];
-        }
-        if ($scope['program_id'] !== null) {
-            $have .= ' and u.program_id = ?';
-            $bindings[] = $scope['program_id'];
-        }
-        if ($scope['province']) {
             $have .= ' and s.province = ?';
             $bindings[] = $scope['province'];
         }
 
-        $rows = DB::table('skills as sk')->where('sk.is_active', true)
-            ->selectRaw("sk.name, ({$need}) as need, ({$have}) as have", $bindings)
+        $rows = DB::table('skills as sk')
+            ->join('programs as p', 'p.id', '=', 'sk.program_id')
+            ->where('sk.is_active', true)
+            ->when($scope['program_id'] !== null, fn (QueryBuilder $q) => $q->where('sk.program_id', $scope['program_id']))
+            ->selectRaw("p.code, sk.name, ({$need}) as need, ({$have}) as have", $bindings)
             ->get()
             ->map(fn (object $r) => [
+                'program' => $r->code,
                 'skill' => $r->name,
                 'partners_need' => (int) $r->need,
                 'students_have' => (int) $r->have,
                 'gap' => (int) $r->need - (int) $r->have,
             ])->all();
 
-        usort($rows, fn (array $a, array $b) => [$b['gap'], $a['skill']] <=> [$a['gap'], $b['skill']]);
+        usort($rows, fn (array $a, array $b) => [$b['gap'], $a['program'], $a['skill']] <=> [$a['gap'], $b['program'], $b['skill']]);
 
         return $rows;
     }
@@ -502,7 +502,7 @@ class AnalyticsService
             ->selectRaw(
                 'su.program_id, count(*) as placements, count(distinct d.industry_partner_id) as partners_used, '
                 .'avg(ST_Distance(s.home_location::geography, ip.location::geography)) / 1000 as avg_km, '
-                ."count(*) filter (where d.status = 'completed') as completed, "
+                ."count(*) filter (where d.status in ('completed', 'closed')) as completed, "
                 ."count(*) filter (where d.status = 'active' and ".self::SIGNED_SQL.' >= '.self::REQUIRED_SQL.') as active_past, '
                 ."avg(e.final_rating) filter (where e.status = 'reviewed') as avg_final, "
                 ."avg(e.partner_mean) filter (where e.status in ('submitted', 'reviewed')) as avg_partner_mean, "

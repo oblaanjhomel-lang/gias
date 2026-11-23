@@ -9,7 +9,8 @@ const props = withDefaults(defineProps<{ progress: Progress; compact?: boolean }
 })
 
 const tone = computed(() => {
-  if (props.progress.status === 'completed' || props.progress.percent >= 100) return 'bg-brand-dark'
+  if (['completed', 'closed'].includes(props.progress.status) || props.progress.percent >= 100)
+    return 'bg-brand-dark'
   if (props.progress.is_overdue) return 'bg-accent'
   return 'bg-brand'
 })

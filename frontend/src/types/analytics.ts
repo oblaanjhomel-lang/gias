@@ -66,7 +66,14 @@ export interface AnalyticsOverview {
     interns: number
     avg_final_rating: number | null
   }[]
-  skills_gap: { skill: string; partners_need: number; students_have: number; gap: number }[]
+  /** Per program skill (Module 5R); `program` tells programs apart when none is chosen. */
+  skills_gap: {
+    program: string
+    skill: string
+    partners_need: number
+    students_have: number
+    gap: number
+  }[]
   evaluation: {
     evaluated: number
     average_partner_mean: number | null

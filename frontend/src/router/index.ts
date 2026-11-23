@@ -21,6 +21,7 @@ const MapPage = () => import('@/views/MapPage.vue')
 const RecommendationsPage = () => import('@/views/RecommendationsPage.vue')
 const MonitoringPage = () => import('@/views/MonitoringPage.vue')
 const EvaluationsPage = () => import('@/views/EvaluationsPage.vue')
+const AssessmentsPage = () => import('@/views/AssessmentsPage.vue')
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -137,19 +138,45 @@ const router = createRouter({
           path: 'admin/skills',
           name: 'admin-skills',
           component: () => import('@/views/SkillsAdminPage.vue'),
-          meta: { roles: ['admin'], title: 'Skills & matching' },
+          meta: { roles: ['admin'], title: 'Matching settings' },
         },
         {
           path: 'partner/skills',
           name: 'partner-skills',
           component: () => import('@/views/PartnerSkillsPage.vue'),
-          meta: { roles: ['partner'], title: 'Skills we need' },
+          meta: { roles: ['partner'], title: 'Skills & preferences' },
+        },
+        // Module 5R: program skills, skills test and personality questionnaire
+        {
+          path: 'coordinator/assessments',
+          name: 'coordinator-assessments',
+          component: AssessmentsPage,
+          meta: { roles: ['coordinator'], title: 'Assessments' },
         },
         {
-          path: 'student/skills',
-          name: 'student-skills',
-          component: () => import('@/views/StudentSkillsPage.vue'),
-          meta: { roles: ['student'], title: 'My skills' },
+          path: 'admin/assessments',
+          name: 'admin-assessments',
+          component: AssessmentsPage,
+          meta: { roles: ['admin'], title: 'Assessments' },
+        },
+        {
+          path: 'student/assessments',
+          name: 'student-assessments',
+          component: () => import('@/views/StudentAssessmentsPage.vue'),
+          meta: { roles: ['student'], title: 'Assessments' },
+        },
+        {
+          path: 'student/assessments/results',
+          name: 'student-assessment-results',
+          component: () => import('@/views/StudentAssessmentResultsPage.vue'),
+          meta: { roles: ['student'], title: 'My results' },
+        },
+        {
+          path: 'student/assessments/attempts/:attemptId(\\d+)',
+          name: 'student-attempt',
+          component: () => import('@/views/StudentTestPage.vue'),
+          props: (route) => ({ attemptId: Number(route.params.attemptId) }),
+          meta: { roles: ['student'], title: 'Assessment' },
         },
         {
           path: 'student/deployment',

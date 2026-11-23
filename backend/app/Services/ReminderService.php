@@ -2,14 +2,19 @@
 
 namespace App\Services;
 
+use App\Enums\AssessmentStatus;
+use App\Enums\AttemptStatus;
 use App\Enums\DeploymentStatus;
 use App\Enums\EvaluationStatus;
 use App\Enums\EvaluationType;
+use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Models\Assessment;
 use App\Models\Deployment;
 use App\Models\Evaluation;
 use App\Models\User;
 use App\Models\WeeklyReport;
+use App\Notifications\AssessmentReminder;
 use App\Notifications\EvaluationsAwaitingReviewReminder;
 use App\Notifications\EvaluationWindowOpened;
 use App\Notifications\GiasNotification;
@@ -29,6 +34,7 @@ use Illuminate\Support\Facades\DB;
  *  evalopen:{deployment}:{type}          evaluation window open, not started or still a draft (once)
  *  review:{reviewer}:{3-day bucket}      coordinator / admin with submitted evaluations older than 3 days
  *  digest:{coordinator}:{iso-week}       Mondays: coordinator's overdue interns
+ *  assess:{student}:{kind}:{iso-week}    student who hasn't submitted a published test (Module 5R)
  */
 class ReminderService
 {
@@ -51,7 +57,36 @@ class ReminderService
             'evaluation_windows_opened' => $this->evaluationWindows(),
             'evaluations_awaiting_review' => $this->evaluationsAwaitingReview($now),
             'overdue_interns_digest' => $now->isMonday() ? $this->overdueDigests($now) : 0,
+            'assessment_reminders' => $this->assessmentReminders($now),
         ];
+    }
+
+    /**
+     * Once per ISO week: active students whose program has a published test of a kind they
+     * haven't submitted (an in-progress attempt still counts as not submitted).
+     */
+    private function assessmentReminders(CarbonImmutable $now): int
+    {
+        $sent = 0;
+        $published = Assessment::query()->where('status', AssessmentStatus::Published)->get(['program_id', 'kind']);
+
+        foreach ($published as $assessment) {
+            $students = User::query()
+                ->where('role', UserRole::Student)
+                ->where('status', UserStatus::Active)
+                ->where('program_id', $assessment->program_id)
+                ->whereDoesntHave('student.assessmentAttempts', fn ($q) => $q
+                    ->where('kind', $assessment->kind)
+                    ->where('status', AttemptStatus::Submitted))
+                ->get();
+
+            foreach ($students as $student) {
+                $key = "assess:{$student->id}:{$assessment->kind->value}:{$this->isoWeek($now)}";
+                $sent += (int) $this->sendOnce($key, $student, new AssessmentReminder($assessment->kind->value));
+            }
+        }
+
+        return $sent;
     }
 
     private function overdueStudents(CarbonImmutable $now): int

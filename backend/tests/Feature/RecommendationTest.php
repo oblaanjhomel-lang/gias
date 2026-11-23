@@ -175,24 +175,46 @@ class RecommendationTest extends TestCase
         }
     }
 
-    public function test_a_partner_sees_matching_students_without_contact_data(): void
+    /**
+     * Revision R2: the partner sees COUNTS per accepted program only (no names or identifiers),
+     * replacing GET /api/partner/matching-students.
+     */
+    public function test_a_partner_sees_only_fit_counts_per_accepted_program(): void
     {
-        $partner = $this->partner('Hiring Co', self::TAGUM, 3, ['web' => 2]);
-        $best = $this->student($this->bsit, self::TAGUM, ['web' => 3], name: 'Best Match');
-        $this->student($this->bsab, self::TAGUM, ['gis' => 1], name: 'Other Student');
+        $partner = $this->partner('Hiring Co', self::TAGUM, 3, ['web' => 2]); // accepts BSIT only
+        $best = $this->student($this->bsit, self::TAGUM, ['web' => 3], name: 'Best Match');     // WSM ≈ 1
+        $weak = $this->student($this->bsit, self::TAGUM, name: 'Weak Match');                  // no skills: WSM ≤ 0.35
+        $this->student($this->bsit, self::TAGUM, ['web' => 3], name: 'Not Assessed', ready: false);
+        $other = $this->student($this->bsab, self::TAGUM, name: 'Other Program');               // BSAB not accepted
         $placed = $this->student($this->bsit, self::TAGUM, ['web' => 3], name: 'Already Placed');
         $this->deploy($placed, $this->partner('Elsewhere', self::TAGUM, 2));
+        $this->actingAs($partner->user, 'web');
 
-        $response = $this->actingAs($partner->user, 'web')->getJson('/api/partner/matching-students')
+        $response = $this->getJson('/api/partner/matching-summary')
             ->assertOk()
-            ->assertJsonPath('data.0.name', 'Best Match')
-            ->assertJsonPath('data.0.program', 'BSIT')
-            ->assertJsonPath('meta', ['open' => 3, 'intern_slots' => 3]);
+            ->assertExactJson(['data' => [[
+                'program' => ['code' => 'BSIT', 'name' => 'BS Information Technology'],
+                'assessed_unplaced' => 2,
+                'good_fit' => 1, // default threshold 0.60
+            ]]]);
 
-        $this->assertNotContains('Already Placed', array_column($response->json('data'), 'name'));
-        foreach ($response->json('data') as $row) {
-            $this->assertSame(['name', 'program', 'score'], array_keys($row));
+        $json = $response->getContent();
+        foreach ([$best, $weak, $other, $placed] as $student) {
+            foreach ([$student->user->name, $student->user->email, $student->student_number] as $value) {
+                $this->assertStringNotContainsString($value, $json);
+            }
+            $this->assertStringNotContainsString("\"id\":{$student->id}", $json);
+            $this->assertStringNotContainsString("\"id\":{$student->user_id}", $json);
         }
-        $this->assertStringNotContainsString($best->user->email, $response->getContent());
+
+        config(['gias.partner_fit_threshold' => 0.0]);
+        $this->getJson('/api/partner/matching-summary')->assertJsonPath('data.0.good_fit', 2);
+        config(['gias.partner_fit_threshold' => 1.01]);
+        $this->getJson('/api/partner/matching-summary')->assertJsonPath('data.0.good_fit', 0);
+
+        $this->getJson('/api/partner/matching-students')->assertNotFound();
+        $this->getJson('/api/partner/matching-summary')->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->coordinator, 'web')->getJson('/api/partner/matching-summary')->assertForbidden();
     }
 }

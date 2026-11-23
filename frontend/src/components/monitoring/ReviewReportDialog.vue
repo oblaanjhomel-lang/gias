@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import * as partnerApi from '@/api/partnerReports'
 import DailyHoursGrid from '@/components/monitoring/DailyHoursGrid.vue'
 import ReportStatusPill from '@/components/monitoring/ReportStatusPill.vue'
 import { useDialog } from '@/composables/useDialog'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import { formatPeriod } from '@/lib/format'
-import type { WeeklyReport } from '@/types/monitoring'
+import type { CloseImpact, WeeklyReport } from '@/types/monitoring'
 
 /** Partner: review a weekly report; countersign or return it (submitted reports only). */
 const props = defineProps<{ report: WeeklyReport }>()
@@ -25,12 +25,31 @@ const busy = ref(false)
 
 const who = computed(() => props.report.intern?.name ?? 'the intern')
 
+// Revision R2: warn first when this action would close the intern's deployment.
+const impact = ref<CloseImpact | null>(null)
+onMounted(async () => {
+  if (!canAct.value) return
+  try {
+    impact.value = await partnerApi.reportCloseImpact(props.report.id)
+  } catch {
+    // The preview is advisory; signing still works.
+  }
+})
+const closesOnSign = computed(() => impact.value?.would_close === true)
+const closesOnReturn = computed(() => impact.value?.would_close_on_return === true)
+const internName = computed(() => impact.value?.intern_name ?? who.value)
+
 async function sign(): Promise<void> {
   busy.value = true
   error.value = null
   try {
     await partnerApi.signReport(props.report.id)
-    emit('done', `Countersigned week ${props.report.week_number} for ${who.value}.`)
+    emit(
+      'done',
+      closesOnSign.value
+        ? `Countersigned week ${props.report.week_number}. ${internName.value}’s OJT is complete and closed.`
+        : `Countersigned week ${props.report.week_number} for ${who.value}.`,
+    )
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
@@ -55,7 +74,12 @@ async function sendReturn(): Promise<void> {
   error.value = null
   try {
     await partnerApi.returnReport(props.report.id, note.value.trim())
-    emit('done', `Returned week ${props.report.week_number} to ${who.value} with your note.`)
+    emit(
+      'done',
+      closesOnReturn.value
+        ? `Returned week ${props.report.week_number}. ${internName.value}’s OJT is complete and closed.`
+        : `Returned week ${props.report.week_number} to ${who.value} with your note.`,
+    )
   } catch (e) {
     const fields = validationErrors(e)
     if (fields?.note) noteError.value = fields.note
@@ -150,6 +174,19 @@ useDialog(dialog, {
           </div>
         </div>
 
+        <p
+          v-if="canAct && (returning ? closesOnReturn : closesOnSign)"
+          class="mx-6 mb-3 rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 text-sm text-ink"
+        >
+          <template v-if="returning"
+            >Returning this report closes {{ internName }}’s OJT: every other requirement is already
+            met. Their records will no longer be available in your account.</template
+          >
+          <template v-else
+            >Signing this report completes {{ internName }}’s OJT requirements. Their records will
+            no longer be available in your account.</template
+          >
+        </p>
         <footer
           class="flex flex-wrap justify-end gap-3 border-t border-ink/10 bg-canvas/60 px-6 py-4"
         >
@@ -169,7 +206,7 @@ useDialog(dialog, {
               class="h-11 rounded-md border border-accent-ink px-4 text-sm font-medium text-accent-ink hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
               @click="sendReturn"
             >
-              {{ busy ? 'Returning…' : 'Return to intern' }}
+              {{ busy ? 'Returning…' : closesOnReturn ? 'Return and close' : 'Return to intern' }}
             </button>
             <template v-else>
               <button
@@ -186,7 +223,7 @@ useDialog(dialog, {
                 class="h-11 rounded-md bg-brand px-5 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-70"
                 @click="sign"
               >
-                {{ busy ? 'Signing…' : 'Countersign' }}
+                {{ busy ? 'Signing…' : closesOnSign ? 'Countersign and close' : 'Countersign' }}
               </button>
             </template>
           </template>

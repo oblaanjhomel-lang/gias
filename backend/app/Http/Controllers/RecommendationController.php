@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\DraftRecommendationsRequest;
 use App\Http\Requests\StoreRecommendationFeedbackRequest;
-use App\Http\Resources\MatchingStudentResource;
+use App\Http\Resources\PartnerMatchingSummaryResource;
 use App\Http\Resources\PartnerSuggestionResource;
 use App\Http\Resources\PlacementStudentResource;
 use App\Http\Resources\RecommendationFeedbackResource;
@@ -66,13 +66,9 @@ class RecommendationController extends Controller
         );
     }
 
-    /** Partner: top 3 unplaced students (WSM), name and program only. */
-    public function forPartner(Request $request): AnonymousResourceCollection
+    /** Partner: per accepted program, counts of assessed unplaced students and good fits. No per-student data. */
+    public function partnerSummary(Request $request): AnonymousResourceCollection
     {
-        $result = $this->recommendationService->matchingStudentsForPartner($request->user());
-
-        return MatchingStudentResource::collection($result['students'])->additional([
-            'meta' => ['open' => $result['open'], 'intern_slots' => $result['intern_slots']],
-        ]);
+        return PartnerMatchingSummaryResource::collection($this->recommendationService->partnerMatchingSummary($request->user()));
     }
 }

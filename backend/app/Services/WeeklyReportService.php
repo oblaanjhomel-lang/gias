@@ -7,6 +7,7 @@ use App\Enums\WeeklyReportStatus;
 use App\Events\WeeklyReportReturned;
 use App\Events\WeeklyReportSigned;
 use App\Events\WeeklyReportSubmitted;
+use App\Events\WeeklyReportUnlocked;
 use App\Models\Deployment;
 use App\Models\User;
 use App\Models\WeeklyReport;
@@ -15,6 +16,8 @@ use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -23,11 +26,16 @@ use Illuminate\Validation\ValidationException;
  *   draft → submitted (student) → signed (partner, final) | returned (partner, with note)
  *   returned → submitted again after the student edits it.
  * Only draft / returned reports can be edited or deleted.
+ * Deployment state (Revision R2): new reports only on an ACTIVE deployment; a RETURNED report may
+ * still be corrected and resubmitted while it is COMPLETED; nothing changes on a CLOSED one.
+ * Signing or returning runs the automatic-close check after its own commit.
  *
  * Week n covers start_date + 7·(n−1) through +6 days, ALWAYS computed here.
  */
 class WeeklyReportService
 {
+    public function __construct(private readonly DeploymentClosureService $closure) {}
+
     /**
      * @return array{0: CarbonImmutable, 1: CarbonImmutable} period start and end (inclusive)
      */
@@ -122,7 +130,7 @@ class WeeklyReportService
         return DB::transaction(function () use ($report, $data) {
             $report = $this->lock($report);
             $this->ensureEditable($report, 'edited');
-            $this->ensureDeploymentActive($report);
+            $this->ensureDeploymentOpen($report);
 
             $report->fill($this->content($data))->save();
 
@@ -135,7 +143,7 @@ class WeeklyReportService
         return DB::transaction(function () use ($report) {
             $report = $this->lock($report);
             $this->ensureEditable($report, 'submitted');
-            $this->ensureDeploymentActive($report);
+            $this->ensureDeploymentOpen($report);
 
             $report->update(['status' => WeeklyReportStatus::Submitted, 'submitted_at' => now()]);
             WeeklyReportSubmitted::dispatch($report); // after commit
@@ -149,6 +157,7 @@ class WeeklyReportService
         DB::transaction(function () use ($report) {
             $report = $this->lock($report);
             $this->ensureEditable($report, 'deleted');
+            DeploymentClosureService::ensureNotClosed($report->deployment);
             $report->delete();
         });
     }
@@ -157,8 +166,9 @@ class WeeklyReportService
 
     public function sign(User $partnerUser, WeeklyReport $report): WeeklyReport
     {
-        return DB::transaction(function () use ($partnerUser, $report) {
+        $signed = DB::transaction(function () use ($partnerUser, $report) {
             $report = $this->lock($report);
+            DeploymentClosureService::ensureNotClosed($report->deployment);
             $this->ensureSubmitted($report, 'countersigned');
 
             $report->update([
@@ -170,12 +180,17 @@ class WeeklyReportService
 
             return $report;
         });
+
+        $this->closure->check($signed->deployment, DeploymentClosureService::TRIGGER_REPORT_SIGNED, $partnerUser);
+
+        return $signed->refresh();
     }
 
     public function return(User $partnerUser, WeeklyReport $report, string $note): WeeklyReport
     {
-        return DB::transaction(function () use ($report, $note) {
+        $returned = DB::transaction(function () use ($report, $note) {
             $report = $this->lock($report);
+            DeploymentClosureService::ensureNotClosed($report->deployment);
             $this->ensureSubmitted($report, 'returned');
 
             $report->update(['status' => WeeklyReportStatus::Returned, 'return_note' => $note]);
@@ -183,6 +198,56 @@ class WeeklyReportService
 
             return $report;
         });
+
+        $this->closure->check($returned->deployment, DeploymentClosureService::TRIGGER_REPORT_RETURNED, $partnerUser);
+
+        return $returned->refresh();
+    }
+
+    // Coordinator / admin
+
+    /**
+     * Revision R3: unlock a SIGNED report for correction (signed → returned, with the note) on a
+     * COMPLETED deployment that has been reopened at least once. Never on active or closed ones.
+     * The student fixes and resubmits it (allowed on completed deployments), the partner signs again.
+     */
+    public function unlockSigned(User $actor, WeeklyReport $report, string $note): WeeklyReport
+    {
+        Gate::forUser($actor)->authorize('unlock', $report);
+
+        $unlocked = DB::transaction(function () use ($actor, $report, $note) {
+            $report = $this->lock($report);
+            $deployment = $report->deployment;
+
+            if ($deployment->status !== DeploymentStatus::Completed || ! $deployment->hasBeenReopened()) {
+                $this->fail('deployment', 'Signed reports can only be unlocked on a reopened deployment.');
+            }
+            if ($report->status !== WeeklyReportStatus::Signed) {
+                $this->fail('status', "Only signed reports can be unlocked; this one is {$report->status->value}.");
+            }
+
+            $previousSigner = $report->signed_by;
+            $report->update([
+                'status' => WeeklyReportStatus::Returned,
+                'return_note' => $note,
+                'signed_by' => null,
+                'signed_at' => null,
+            ]);
+            Log::info('Weekly report unlocked for correction', [
+                'report_id' => $report->id,
+                'deployment_id' => $deployment->id,
+                'week_number' => $report->week_number,
+                'total_hours' => (float) $report->total_hours,
+                'previously_signed_by' => $previousSigner,
+                'actor_id' => $actor->id,
+                'note' => $note,
+            ]);
+            WeeklyReportUnlocked::dispatch($report, $actor); // after commit
+
+            return $report;
+        });
+
+        return $unlocked->refresh()->load('signedBy');
     }
 
     /**
@@ -197,7 +262,8 @@ class WeeklyReportService
         $status = $filters['status'] ?? WeeklyReportStatus::Submitted->value;
 
         $atSite = fn () => WeeklyReport::query()
-            ->whereHas('deployment', fn (Builder $q) => $q->where('industry_partner_id', $profileId));
+            ->whereHas('deployment', fn (Builder $q) => $q->where('industry_partner_id', $profileId)
+                ->whereIn('status', DeploymentStatus::partnerVisibleValues()));
 
         $reports = $atSite()
             ->where('status', $status)
@@ -283,10 +349,22 @@ class WeeklyReportService
         }
     }
 
-    private function ensureDeploymentActive(WeeklyReport $report): void
+    /**
+     * Active: any draft / returned report. Completed: only a RETURNED report (so hours can be
+     * fixed before it closes). Closed: nothing. Withdrawn: nothing.
+     */
+    private function ensureDeploymentOpen(WeeklyReport $report): void
     {
-        if ($report->deployment->status !== DeploymentStatus::Active) {
-            $this->fail('deployment', 'This deployment is no longer active.');
+        DeploymentClosureService::ensureNotClosed($report->deployment);
+
+        $status = $report->deployment->status;
+        if ($status === DeploymentStatus::Completed && $report->status === WeeklyReportStatus::Returned) {
+            return;
+        }
+        if ($status !== DeploymentStatus::Active) {
+            $this->fail('deployment', $status === DeploymentStatus::Completed
+                ? 'This deployment is completed; only a returned report can still be corrected.'
+                : 'This deployment is no longer active.');
         }
     }
 

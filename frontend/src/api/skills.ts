@@ -1,37 +1,13 @@
 import http from '@/lib/http'
+import type { Trait } from '@/types/assessments'
 import type {
   Importance,
-  Level,
+  PartnerProgram,
   PartnerSkill,
   RecommendationSettings,
   Skill,
-  StudentSkill,
   WsmWeights,
 } from '@/types/skills'
-
-// Skills list (any signed-in user; admin gets inactive skills and usage counts too)
-
-export async function listSkills(): Promise<Skill[]> {
-  const { data } = await http.get<{ data: Skill[] }>('/api/skills')
-  return data.data
-}
-
-export async function createSkill(name: string): Promise<Skill> {
-  const { data } = await http.post<{ data: Skill }>('/api/admin/skills', { name })
-  return data.data
-}
-
-export async function updateSkill(
-  id: number,
-  changes: { name?: string; is_active?: boolean },
-): Promise<Skill> {
-  const { data } = await http.put<{ data: Skill }>(`/api/admin/skills/${id}`, changes)
-  return data.data
-}
-
-export async function deleteSkill(id: number): Promise<void> {
-  await http.delete(`/api/admin/skills/${id}`)
-}
 
 // WSM settings (admin) + read-only fuzzy config
 
@@ -50,28 +26,54 @@ export async function updateSettings(values: WsmWeights): Promise<Recommendation
   return data.data
 }
 
-// Own skills
+// Partner matching profile (Module 5R)
 
-export async function getPartnerSkills(): Promise<PartnerSkill[]> {
-  const { data } = await http.get<{ data: PartnerSkill[] }>('/api/partner/skills')
+export async function getPartnerPrograms(): Promise<PartnerProgram[]> {
+  const { data } = await http.get<{ data: PartnerProgram[] }>('/api/partner/programs')
   return data.data
+}
+
+export async function savePartnerPrograms(programIds: number[]): Promise<PartnerProgram[]> {
+  const { data } = await http.put<{ data: PartnerProgram[] }>('/api/partner/programs', {
+    program_ids: programIds,
+  })
+  return data.data
+}
+
+interface PartnerSkillsResponse {
+  data: PartnerSkill[]
+  meta: { available: Skill[] }
+}
+
+/** The needs for one accepted program, and that program's active skills to choose from. */
+export async function getPartnerSkills(
+  programId: number,
+): Promise<{ selected: PartnerSkill[]; available: Skill[] }> {
+  const { data } = await http.get<PartnerSkillsResponse>('/api/partner/skills', {
+    params: { program_id: programId },
+  })
+  return { selected: data.data, available: data.meta.available }
 }
 
 export async function savePartnerSkills(
+  programId: number,
   skills: { skill_id: number; importance: Importance }[],
-): Promise<PartnerSkill[]> {
-  const { data } = await http.put<{ data: PartnerSkill[] }>('/api/partner/skills', { skills })
-  return data.data
+): Promise<{ selected: PartnerSkill[]; available: Skill[] }> {
+  const { data } = await http.put<PartnerSkillsResponse>('/api/partner/skills', {
+    program_id: programId,
+    skills,
+  })
+  return { selected: data.data, available: data.meta.available }
 }
 
-export async function getStudentSkills(): Promise<StudentSkill[]> {
-  const { data } = await http.get<{ data: StudentSkill[] }>('/api/student/skills')
-  return data.data
+export async function getTraitPreferences(): Promise<Trait[]> {
+  const { data } = await http.get<{ data: { traits: Trait[] } }>('/api/partner/trait-preferences')
+  return data.data.traits
 }
 
-export async function saveStudentSkills(
-  skills: { skill_id: number; level: Level }[],
-): Promise<StudentSkill[]> {
-  const { data } = await http.put<{ data: StudentSkill[] }>('/api/student/skills', { skills })
-  return data.data
+export async function saveTraitPreferences(traits: Trait[]): Promise<Trait[]> {
+  const { data } = await http.put<{ data: { traits: Trait[] } }>('/api/partner/trait-preferences', {
+    traits,
+  })
+  return data.data.traits
 }

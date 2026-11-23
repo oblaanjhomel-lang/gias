@@ -39,5 +39,10 @@ return [
         // Contact address sent in the User-Agent, as Nominatim's usage policy requires.
         'email' => env('NOMINATIM_EMAIL'),
     ],
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'version' => env('ANTHROPIC_VERSION', '2023-06-01'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-haiku-5-5'),
+    ],
 
 ];

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import StatCard from '@/components/charts/StatCard.vue'
 import ActionList from '@/components/dashboard/ActionList.vue'
 import DashboardFrame from '@/components/dashboard/DashboardFrame.vue'
+import HostingHistoryCard from '@/components/dashboard/HostingHistoryCard.vue'
 import TableCard from '@/components/dashboard/TableCard.vue'
 import { formatDate, formatHours, plural } from '@/lib/format'
 import type { PartnerDashboard } from '@/types/dashboard'
@@ -70,36 +71,39 @@ const actions = computed(() => [
     </template>
 
     <template #main>
-      <TableCard title="Interns at our site" link-to="/partner/interns" link-label="All interns">
-        <p v-if="data.interns.length === 0" class="py-4 text-sm text-ink/65">
-          No interns are deployed with you yet.
-        </p>
-        <table v-else class="w-full text-left text-sm">
-          <thead>
-            <tr
-              class="border-b border-ink/15 font-mono text-[11px] tracking-wider text-ink/65 uppercase"
-            >
-              <th scope="col" class="py-2 font-medium">Intern</th>
-              <th scope="col" class="py-2 text-right font-medium">Signed hours</th>
-              <th scope="col" class="py-2 text-right font-medium">Last report</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in data.interns" :key="row.name" class="border-b border-ink/5">
-              <th scope="row" class="py-2.5 font-normal">
-                <span class="block text-ink">{{ row.name }}</span>
-                <span class="block font-mono text-[11.5px] text-ink/60">{{ row.program }}</span>
-              </th>
-              <td class="py-2.5 text-right font-mono text-[13px]">
-                {{ formatHours(row.signed_hours) }} / {{ row.required_hours }}
-              </td>
-              <td class="py-2.5 text-right text-[13px] text-ink/75">
-                {{ row.last_report ? formatDate(row.last_report) : '—' }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </TableCard>
+      <div class="space-y-5">
+        <TableCard title="Interns at our site" link-to="/partner/interns" link-label="All interns">
+          <p v-if="data.interns.length === 0" class="py-4 text-sm text-ink/65">
+            No interns are deployed with you yet.
+          </p>
+          <table v-else class="w-full text-left text-sm">
+            <thead>
+              <tr
+                class="border-b border-ink/15 font-mono text-[11px] tracking-wider text-ink/65 uppercase"
+              >
+                <th scope="col" class="py-2 font-medium">Intern</th>
+                <th scope="col" class="py-2 text-right font-medium">Signed hours</th>
+                <th scope="col" class="py-2 text-right font-medium">Last report</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in data.interns" :key="row.name" class="border-b border-ink/5">
+                <th scope="row" class="py-2.5 font-normal">
+                  <span class="block text-ink">{{ row.name }}</span>
+                  <span class="block font-mono text-[11.5px] text-ink/60">{{ row.program }}</span>
+                </th>
+                <td class="py-2.5 text-right font-mono text-[13px]">
+                  {{ formatHours(row.signed_hours) }} / {{ row.required_hours }}
+                </td>
+                <td class="py-2.5 text-right text-[13px] text-ink/75">
+                  {{ row.last_report ? formatDate(row.last_report) : '—' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </TableCard>
+        <HostingHistoryCard />
+      </div>
     </template>
 
     <template #actions>

@@ -84,6 +84,24 @@ const liveFinal = computed(() => {
   return mean != null && rating != null ? finalRating(mean, rating) : null
 })
 
+// Revision R2: warn before a review that would close the deployment (final evaluations only).
+const closesOnReview = ref(false)
+watch(
+  () => [store.detail?.id, store.detail?.status] as const,
+  async ([id, status]) => {
+    closesOnReview.value = false
+    if (!id || status !== 'submitted' || store.detail?.type !== 'final') return
+    try {
+      const impact = await evaluationsApi.closeImpact(id)
+      if (store.detail?.id === id) closesOnReview.value = impact.would_close
+    } catch {
+      // The preview is advisory; the review itself still works.
+    }
+  },
+  { immediate: true },
+)
+const deploymentClosed = computed(() => store.detail?.deployment?.status === 'closed')
+
 const returning = ref(false)
 const returnError = ref<string | null>(null)
 
@@ -480,8 +498,21 @@ const card = 'rounded-[9px] border border-ink/10 bg-white'
                 </p>
               </div>
 
+              <p
+                v-if="deploymentClosed"
+                class="rounded-md bg-ink/[0.05] px-3 py-2 text-sm text-ink/80"
+              >
+                This deployment is closed. Its evaluations can no longer change.
+              </p>
+              <p
+                v-else-if="store.detail.status === 'submitted' && closesOnReview"
+                class="rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 text-sm text-ink"
+              >
+                Marking this reviewed closes the deployment. The Industry Partner will lose access
+                to {{ store.detail.deployment?.student.name }}’s records.
+              </p>
               <div
-                v-if="store.detail.status === 'submitted'"
+                v-if="store.detail.status === 'submitted' && !deploymentClosed"
                 class="flex flex-wrap items-center gap-3"
               >
                 <button
@@ -490,7 +521,13 @@ const card = 'rounded-[9px] border border-ink/10 bg-white'
                   class="h-11 rounded-md bg-brand px-5 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
                   @click="store.markReviewed(myRating.coordinator!, myNote.trim() || null)"
                 >
-                  {{ store.working ? 'Saving…' : 'Mark as reviewed' }}
+                  {{
+                    store.working
+                      ? 'Saving…'
+                      : closesOnReview
+                        ? 'Mark reviewed and close'
+                        : 'Mark as reviewed'
+                  }}
                 </button>
                 <button
                   type="button"
@@ -503,7 +540,7 @@ const card = 'rounded-[9px] border border-ink/10 bg-white'
               <div v-else-if="store.detail.status === 'reviewed'" class="flex items-center gap-3">
                 <span class="text-sm font-medium text-brand">✓ Reviewed</span>
                 <button
-                  v-if="store.detail.deployment?.status !== 'completed'"
+                  v-if="!['completed', 'closed'].includes(store.detail.deployment?.status ?? '')"
                   type="button"
                   :disabled="store.working"
                   class="text-sm font-medium text-ink/75 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"

@@ -25,7 +25,7 @@ use App\Services\WeeklyReportService;
  *                      s4 BSIT              → Alpha, withdrawn (never counts)
  *                      s5 BSIT              → Beta,  completed in the previous term (Mar 2026)
  *                      b1 BSAB no home      → Beta,  active,    160/200 h signed,            algo fuzzy
- *  Skills held:        s1 web, s2 web, b1 database, s3 gis
+ *  Skills held:        s1 web, s2 web, s3 gis (BSIT skills; b1 is BSAB and holds none)
  *  Feedback (term):    cos 3 and 5, wsm 4; one cos 1 in May 2026 (other term, ignored)
  */
 trait BuildsAnalyticsFixtures
@@ -62,7 +62,7 @@ trait BuildsAnalyticsFixtures
         $this->s['s3'] = $this->student($this->bsit, null, ['gis' => 2], name: 'Cara Three');
         $this->s['s4'] = $this->student($this->bsit, null, name: 'Dan Four');
         $this->s['s5'] = $this->student($this->bsit, null, name: 'Eve Five');
-        $this->s['b1'] = $this->student($this->bsab, null, ['database' => 3], name: 'Fe Agri');
+        $this->s['b1'] = $this->student($this->bsab, null, name: 'Fe Agri'); // BSAB: no BSIT skills (Module 5R)
 
         $this->d['s1'] = $this->placement('s1', $this->alpha, DeploymentStatus::Active, 'wsm', [2, 1, 1]);
         $this->d['s2'] = $this->placement('s2', $this->beta, DeploymentStatus::Active, 'cos', [1, 3, 5]);

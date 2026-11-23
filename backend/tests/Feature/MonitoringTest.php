@@ -164,13 +164,15 @@ class MonitoringTest extends TestCase
         $this->postJson("/api/monitoring/deployments/{$d->id}/complete")->assertUnprocessable(); // submitted isn't enough
         Evaluation::query()->update(['status' => EvaluationStatus::Reviewed, 'final_rating' => 4]);
 
+        // Revision R2: hours met, final reviewed and nothing awaiting signature, so completing
+        // also closes it automatically (DeploymentClosureTest covers the closing rules).
         $this->postJson("/api/monitoring/deployments/{$d->id}/complete")
             ->assertOk()
-            ->assertJsonPath('data.status', 'completed')
-            ->assertJsonPath('data.progress.status', 'completed');
+            ->assertJsonPath('data.status', 'closed')
+            ->assertJsonPath('data.progress.status', 'closed');
 
         $d->refresh();
-        $this->assertSame(DeploymentStatus::Completed, $d->status);
+        $this->assertSame(DeploymentStatus::Closed, $d->status);
         $this->assertSame($this->coordinator->id, $d->completed_by);
         $this->assertNotNull($d->completed_at);
         Event::assertDispatched(DeploymentCompleted::class, fn ($e) => $e->deployment->id === $d->id);

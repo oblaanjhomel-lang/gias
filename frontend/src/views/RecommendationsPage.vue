@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import CompareView from '@/components/recommendations/CompareView.vue'
 import DraftDialog from '@/components/recommendations/DraftDialog.vue'
+import PersonalityCard from '@/components/recommendations/PersonalityCard.vue'
 import PlaceDialog from '@/components/recommendations/PlaceDialog.vue'
 import RankingTable from '@/components/recommendations/RankingTable.vue'
 import StudentQueue from '@/components/recommendations/StudentQueue.vue'
@@ -48,9 +49,10 @@ async function openDraft(): Promise<void> {
           Placement recommendations
         </h1>
         <p class="mt-1 text-sm leading-relaxed text-ink/70">
-          Ranks Industry Partners for each student by comparing the student’s skills with the skills
-          each partner needs. This is advisory: you make the final placement. Partners with no open
-          slots are left out of the ranking.
+          Ranks the Industry Partners that accept the student’s program by comparing the student’s
+          assessed skills with the skills each partner needs. This is advisory: you make the final
+          placement. Partners with no open slots are left out, and students who haven’t completed
+          both assessments can’t be ranked or placed.
         </p>
       </div>
       <div
@@ -151,12 +153,14 @@ async function openDraft(): Promise<void> {
               </li>
             </ul>
             <p v-else class="mt-3 text-sm text-accent-ink">
-              No skills entered yet. Scores will be low until the student adds them.
+              No skill reached Beginner level in the skills assessment, so skill scores are low.
             </p>
             <p v-if="student.placement" class="mt-3 text-sm font-medium text-brand">
               Placed at {{ student.placement.company_name }}
             </p>
           </section>
+
+          <PersonalityCard />
 
           <CompareView v-if="store.view === 'compare'" :key="student.id" />
           <RankingTable

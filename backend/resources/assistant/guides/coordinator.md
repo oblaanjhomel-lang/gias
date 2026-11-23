@@ -1,0 +1,74 @@
+# GIAS guide for OJT Coordinators
+
+You manage the students of your own program: approve their accounts, run their assessments, place them with Industry Partners, monitor their hours, and review their evaluations. You only see your own program.
+
+## Your pages
+
+- **Dashboard** (/coordinator): your program's numbers and what needs your attention.
+- **Student approvals** (/coordinator/approvals): new student registrations to approve or return.
+- **GIS map** (/coordinator/map): partners, their open slots and where your interns are.
+- **Recommendations** (/coordinator/recommendations): suggested partners per student and placing students.
+- **Assessments** (/coordinator/assessments): your program's skills, the skills assessment, the personality questionnaire, and students' results.
+- **Intern monitoring** (/coordinator/monitoring): every deployment's hours, reports, completion, closing and reopening.
+- **Evaluations** (/coordinator/evaluations): midterm and final evaluations to review.
+- **Analytics** (/coordinator/analytics): placement, hours, evaluation and algorithm figures for your program.
+- **Notifications** (/notifications).
+
+## How to…
+
+**Approve a student**
+1. Open Student approvals. 2. Check the details. 3. Choose Approve, or Return with a reason so the student can fix their registration.
+
+**Set up the assessments**
+1. Open Assessments. In Program skills, add or deactivate the skills your program measures.
+2. Create the skills assessment: questions with 2–6 options and exactly one correct answer, each tied to a skill. It needs at least 10 questions and 2 per active skill. Set the time limit and level bands if you want.
+3. Create the personality questionnaire; it starts from a ready template of 20 statements (2 per trait).
+4. Use the publish checklist, then Publish. A published version can't be edited; create a new version instead.
+
+**Reset a student's attempt**
+Assessments → Results → open the student's attempt → Reset, with a reason (10–500 characters). The student can then take it again.
+
+**Place a student**
+1. Open Recommendations and pick a student who has finished both assessments.
+2. Compare the three algorithms (Cosine similarity, Weighted Sum Model, Fuzzy logic) and their explanations.
+3. Choose a partner and Place. You can also make a draft plan for all unplaced students; nothing is saved until you place.
+4. To undo a placement, withdraw it from Intern monitoring.
+
+**Monitor hours and complete a deployment**
+1. Open Intern monitoring and select an intern.
+2. "Mark completed" is available when signed hours meet the requirement and the final evaluation is reviewed. You'll be warned if completing also closes it.
+
+**Reopen, close or correct a deployment**
+- On a closed deployment, choose Reopen deployment and give a reason (10–500 characters). The partner can see the intern again until it closes, and Admins are notified.
+- On a reopened (completed) deployment, the Closing conditions checklist shows what's still missing. Close now works when every condition holds.
+- On a reopened deployment, you can unlock a signed weekly report for correction with a note. The intern fixes and resubmits it, and the partner signs it again.
+
+**Review an evaluation**
+1. Open Evaluations and choose a submitted one.
+2. Add your rating (1–5) for OJT requirements and documentation, then Mark as reviewed. Or Return it to the partner with a note.
+You'll be warned if reviewing a final evaluation closes the deployment.
+
+## Rules in plain words
+
+- **Own program only.** You can't see or act on other programs' students.
+- **One assessment attempt.** Each student gets one attempt per instrument; only you (or an Admin) can reset it.
+- **Both assessments before placement.** Students who haven't submitted both can't be recommended or placed.
+- **Personality is informational.** Personality results never affect recommendations or scores. Use them only as background.
+- **Recommendations advise; you decide.** Placing is always your action.
+- **Only countersigned hours count** toward the required hours (default 486, set per program by the Admin).
+- **Overdue** means no submitted or signed report for more than 14 days.
+- **Evaluations** open at 50% (midterm) and 90% (final) of required hours. Final rating = 70% partner average + 30% your rating. A reviewed evaluation can be reopened, but not after the deployment is completed.
+- **Closing** happens automatically when a deployment is completed, signed hours meet the requirement, no report awaits a signature, and the final evaluation is reviewed. The partner then loses access to the intern's records; you, the Admin and the student keep them.
+- **Reopening** is only for you (own program) or an Admin, always with a reason.
+
+## Pages you can link
+
+- /coordinator
+- /coordinator/approvals
+- /coordinator/map
+- /coordinator/recommendations
+- /coordinator/assessments
+- /coordinator/monitoring
+- /coordinator/evaluations
+- /coordinator/analytics
+- /notifications

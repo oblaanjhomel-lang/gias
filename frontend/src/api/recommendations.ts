@@ -2,7 +2,7 @@ import http from '@/lib/http'
 import type {
   Algorithm,
   DraftPlan,
-  MatchingStudent,
+  PartnerFitSummary,
   PartnerSuggestion,
   PlacementStudent,
   RecommendationResult,
@@ -53,17 +53,10 @@ export async function studentSuggestions(): Promise<PartnerSuggestion[]> {
   return data.data
 }
 
-/** Partner: top 3 unplaced students by WSM, plus their own open slots. */
-export async function matchingStudents(): Promise<{
-  students: MatchingStudent[]
-  open: number
-  internSlots: number
-}> {
-  const { data } = await http.get<{
-    data: MatchingStudent[]
-    meta: { open: number; intern_slots: number }
-  }>('/api/partner/matching-students')
-  return { students: data.data, open: data.meta.open, internSlots: data.meta.intern_slots }
+/** Partner: per accepted program, how many assessed unplaced students fit (counts only, no names). */
+export async function matchingSummary(): Promise<PartnerFitSummary[]> {
+  const { data } = await http.get<{ data: PartnerFitSummary[] }>('/api/partner/matching-summary')
+  return data.data
 }
 
 /** Admin: download the evaluation CSV through the session-authenticated API. */

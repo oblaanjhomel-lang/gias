@@ -28,6 +28,10 @@ class DeploymentProgressResource extends JsonResource
             'start_date' => $this->start_date->toDateString(),
             'status' => $this->status->value,
             'progress' => $this->resource->getAttribute('progress'),
+            // Revision R3: reopened for corrections (who, why) while a reopen is the latest event.
+            'reopened' => $this->relationLoaded('statusEvents')
+                ? DeploymentStatusEventResource::reopenBanner($this->activeReopen())
+                : null,
         ];
     }
 }
