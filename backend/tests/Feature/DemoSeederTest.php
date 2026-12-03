@@ -149,27 +149,24 @@ class DemoSeederTest extends TestCase
         foreach (Program::all() as $program) {
             $skills = Skill::where('program_id', $program->id)->where('is_active', true)->count();
             $this->assertGreaterThanOrEqual(6, $skills, $program->code);
-            foreach (['skills', 'personality'] as $kind) {
-                $test = Assessment::where('program_id', $program->id)->where('kind', $kind)->where('status', 'published')->sole();
-                $this->assertTrue($builder->publishCheck($admin, $test)['ok'], "{$program->code} {$kind} test fails its publish rules");
-            }
+            $test = Assessment::where('program_id', $program->id)->where('status', 'published')->sole();
+            $this->assertTrue($builder->publishCheck($admin, $test)['ok'], "{$program->code} skills test fails its publish rules");
+            $this->assertTrue($test->items()->get()->every(fn ($item) => $item->options()->count() === 4));
         }
 
         $active = Student::whereHas('user', fn ($q) => $q->where('role', 'student')->where('status', 'active'))->pluck('id')->all();
         $status = collect(app(AssessmentStatusService::class)->forStudents($active));
-        $this->assertSame(48, $status->where('ready', true)->count()); // 80 %
-        $this->assertSame(4, $status->where('skills', 'submitted')->where('personality', 'none')->count());
-        $this->assertSame(1, $status->where('skills', 'in_progress')->count());
-        $this->assertSame(7, $status->where('skills', 'none')->where('personality', 'none')->count());
+        $this->assertSame(48, $status->where('ready', true)->count()); // 80 % submitted
+        $this->assertSame(1, $status->where('status', 'in_progress')->count());
+        $this->assertSame(11, $status->where('status', 'none')->count());
         foreach (Deployment::where('status', DeploymentStatus::Active)->pluck('student_id') as $placed) {
             $this->assertTrue($status[$placed]['ready'], 'A placed student is not assessed');
         }
         $this->assertGreaterThanOrEqual(3, DB::table('student_skill')->distinct()->count('level')); // levels vary
         $this->assertSame(0, DB::table('student_skill')->whereNull('assessment_attempt_id')->count());
 
-        foreach (IndustryPartner::withCount(['programs', 'traitPreferences'])->get() as $partner) {
+        foreach (IndustryPartner::withCount('programs')->get() as $partner) {
             $this->assertGreaterThanOrEqual(1, $partner->programs_count, $partner->company_name);
-            $this->assertContains($partner->trait_preferences_count, [1, 2, 3], $partner->company_name);
         }
         $this->assertSame(0, DB::table('partner_skill')->join('skills', 'skills.id', '=', 'partner_skill.skill_id')
             ->whereColumn('skills.program_id', '<>', 'partner_skill.program_id')->count());

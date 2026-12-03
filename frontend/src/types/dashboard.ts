@@ -46,9 +46,8 @@ export interface CoordinatorDashboard {
     overdue_interns: number
     unplaced_students: number
     evaluations_to_review: number
-    /** true while the program has no published skills test / personality test. */
+    /** true while the program has no published skills test. */
     publish_skills_test: boolean
-    publish_personality_test: boolean
   }
 }
 

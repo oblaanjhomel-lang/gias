@@ -144,9 +144,9 @@ const router = createRouter({
           path: 'partner/skills',
           name: 'partner-skills',
           component: () => import('@/views/PartnerSkillsPage.vue'),
-          meta: { roles: ['partner'], title: 'Skills & preferences' },
+          meta: { roles: ['partner'], title: 'Programs & skills' },
         },
-        // Module 5R: program skills, skills test and personality questionnaire
+        // Module 5R: program skills and the skills test
         {
           path: 'coordinator/assessments',
           name: 'coordinator-assessments',

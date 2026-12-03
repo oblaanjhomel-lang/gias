@@ -2,23 +2,17 @@
 
 namespace App\Models;
 
-use App\Enums\PersonalityTrait;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A question. Skills items: a skill + 2–6 options, exactly one correct.
- * Personality items: a trait + reverse keying, answered on a 1–5 Likert scale.
+ * A multiple-choice question about one of the program's skills: 2–6 options, exactly one correct.
  */
-#[Fillable(['assessment_id', 'position', 'prompt', 'skill_id', 'trait', 'reverse_keyed'])]
+#[Fillable(['assessment_id', 'position', 'prompt', 'skill_id'])]
 class AssessmentItem extends Model
 {
-    protected $attributes = [
-        'reverse_keyed' => false,
-    ];
-
     /**
      * @return array<string, string>
      */
@@ -26,8 +20,6 @@ class AssessmentItem extends Model
     {
         return [
             'position' => 'integer',
-            'trait' => PersonalityTrait::class,
-            'reverse_keyed' => 'boolean',
         ];
     }
 

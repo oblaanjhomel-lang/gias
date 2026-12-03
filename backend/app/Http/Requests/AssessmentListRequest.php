@@ -2,12 +2,10 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\AssessmentKind;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 /**
- * ?kind=skills|personality&program_id= (admin must name the program).
+ * ?program_id= (admin must name the program; a coordinator gets their own).
  */
 class AssessmentListRequest extends FormRequest
 {
@@ -22,7 +20,6 @@ class AssessmentListRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'kind' => ['required', Rule::enum(AssessmentKind::class)],
             'program_id' => ['nullable', 'integer', 'exists:programs,id'],
         ];
     }

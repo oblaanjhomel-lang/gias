@@ -7,11 +7,10 @@ import * as skillsApi from '@/api/skills'
 import SkillChipCycler, { type ChipState } from '@/components/SkillChipCycler.vue'
 import { errorMessage } from '@/lib/apiErrors'
 import type { Program } from '@/types/accounts'
-import { TRAITS, TRAIT_DESCRIPTIONS, TRAIT_LABELS, type Trait } from '@/types/assessments'
 import type { PartnerFitSummary } from '@/types/recommendations'
 import type { Importance, Skill } from '@/types/skills'
 
-/** /partner/skills: "Skills & preferences" (Module 5R). */
+/** /partner/skills: "Programs & skills" (Module 5R). */
 
 const allPrograms = ref<Program[]>([])
 const acceptedIds = ref<number[]>([])
@@ -22,16 +21,13 @@ const available = ref<Skill[]>([])
 const selection = ref<Record<number, number>>({})
 const savedSelection = ref<Record<number, number>>({})
 
-const traits = ref<Trait[]>([])
-const savedTraits = ref<Trait[]>([])
-
 const fit = ref<PartnerFitSummary[]>([])
 const open = ref<number | null>(null)
 const internSlots = ref<number | null>(null)
 
 const loading = ref(true)
 const loadingSkills = ref(false)
-const saving = ref<'programs' | 'skills' | 'traits' | null>(null)
+const saving = ref<'programs' | 'skills' | null>(null)
 const notice = ref<string | null>(null)
 const error = ref<string | null>(null)
 
@@ -49,9 +45,6 @@ const programsDirty = computed(
 )
 const skillsDirty = computed(
   () => JSON.stringify(sorted(selection.value)) !== JSON.stringify(sorted(savedSelection.value)),
-)
-const traitsDirty = computed(
-  () => [...traits.value].sort().join() !== [...savedTraits.value].sort().join(),
 )
 
 function sorted(map: Record<number, number>): [number, number][] {
@@ -109,16 +102,10 @@ watch(activeProgramId, loadSkills)
 
 onMounted(async () => {
   try {
-    const [programs, mine, myTraits] = await Promise.all([
-      programsApi.list(),
-      skillsApi.getPartnerPrograms(),
-      skillsApi.getTraitPreferences(),
-    ])
+    const [programs, mine] = await Promise.all([programsApi.list(), skillsApi.getPartnerPrograms()])
     allPrograms.value = programs
     savedAcceptedIds.value = mine.map((p) => p.id)
     acceptedIds.value = [...savedAcceptedIds.value]
-    savedTraits.value = myTraits
-    traits.value = [...myTraits]
     activeProgramId.value = mine[0]?.id ?? null
     await loadFit()
   } catch (e) {
@@ -173,25 +160,6 @@ async function saveSkills(): Promise<void> {
   }
 }
 
-function toggleTrait(trait: Trait): void {
-  traits.value = traits.value.includes(trait)
-    ? traits.value.filter((t) => t !== trait)
-    : [...traits.value, trait]
-}
-
-async function saveTraits(): Promise<void> {
-  saving.value = 'traits'
-  try {
-    savedTraits.value = await skillsApi.saveTraitPreferences(traits.value)
-    traits.value = [...savedTraits.value]
-    say('Preferred traits saved.')
-  } catch (e) {
-    fail(e)
-  } finally {
-    saving.value = null
-  }
-}
-
 const card = 'rounded-[9px] border border-ink/10 bg-white p-5'
 const sectionLabel = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70 uppercase'
 const primary =
@@ -202,7 +170,7 @@ const primary =
   <div class="space-y-5">
     <div>
       <h1 class="font-serif text-[26px] leading-tight font-semibold text-ink">
-        Skills &amp; preferences
+        Programs &amp; skills
       </h1>
       <p class="mt-1 max-w-2xl text-sm text-ink/70">
         Choose the programs you take interns from, then the skills you need from each. Students
@@ -334,49 +302,6 @@ const primary =
               </div>
             </div>
           </template>
-        </section>
-
-        <!-- Preferred traits -->
-        <section aria-labelledby="traits-title" :class="card">
-          <h2 id="traits-title" class="font-serif text-lg font-semibold text-ink">
-            Preferred traits
-            <span class="text-sm font-normal text-ink/70">(for information only)</span>
-          </h2>
-          <p class="mt-1 max-w-2xl text-sm text-ink/70">
-            Shared with OJT Coordinators to help them decide. It doesn’t change recommendation
-            scores, and you won’t see students’ results.
-          </p>
-          <ul class="mt-3 grid gap-2 sm:grid-cols-2">
-            <li v-for="t in TRAITS" :key="t">
-              <button
-                type="button"
-                :aria-pressed="traits.includes(t)"
-                class="w-full rounded-md border px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                :class="
-                  traits.includes(t)
-                    ? 'border-brand bg-brand/10'
-                    : 'border-ink/20 bg-white hover:border-brand'
-                "
-                @click="toggleTrait(t)"
-              >
-                <span class="block text-sm font-medium text-ink">
-                  <span aria-hidden="true">{{ traits.includes(t) ? '✓ ' : '' }}</span
-                  >{{ TRAIT_LABELS[t] }}
-                </span>
-                <span class="block text-xs text-ink/70">{{ TRAIT_DESCRIPTIONS[t] }}</span>
-              </button>
-            </li>
-          </ul>
-          <div class="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              :class="primary"
-              :disabled="saving !== null || !traitsDirty"
-              @click="saveTraits"
-            >
-              {{ saving === 'traits' ? 'Saving…' : 'Save traits' }}
-            </button>
-          </div>
         </section>
       </div>
 

@@ -2,14 +2,13 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\AssessmentKind;
 use App\Models\Assessment;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
 /**
- * Settings: title, instructions; skills only: time_limit_minutes (5–180 or null) and the level
- * bands (1–100, beginner < intermediate < advanced).
+ * Settings: title, instructions, time_limit_minutes (5–180 or null) and the level bands
+ * (1–100, beginner < intermediate < advanced).
  */
 class UpdateAssessmentRequest extends FormRequest
 {
@@ -42,13 +41,6 @@ class UpdateAssessmentRequest extends FormRequest
             /** @var Assessment $assessment */
             $assessment = $this->route('assessment');
             if ($validator->errors()->isNotEmpty()) {
-                return;
-            }
-
-            if ($assessment->kind === AssessmentKind::Personality
-                && ($this->filled('time_limit_minutes') || $this->hasAny(['beginner_min', 'intermediate_min', 'advanced_min']))) {
-                $validator->errors()->add('time_limit_minutes', 'The personality questionnaire has no time limit or level bands.');
-
                 return;
             }
 

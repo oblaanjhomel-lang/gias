@@ -58,19 +58,12 @@ class PartnerProfileTest extends TestCase
         $this->getJson("/api/partner/skills?program_id={$this->bsit->id}")->assertUnprocessable();
     }
 
-    public function test_preferred_traits(): void
+    /** There is no personality test in GIAS: the preferred-traits endpoints are gone. */
+    public function test_there_are_no_trait_preference_endpoints(): void
     {
-        $partner = $this->partner('Hiring Co', self::TAGUM, 3);
-        $this->actingAs($partner->user, 'web');
+        $this->actingAs($this->partner('Hiring Co', self::TAGUM, 3)->user, 'web');
 
-        $this->getJson('/api/partner/trait-preferences')->assertOk()->assertJsonPath('data.traits', []);
-        $this->putJson('/api/partner/trait-preferences', ['traits' => ['agreeableness', 'conscientiousness']])
-            ->assertOk()->assertJsonPath('data.traits', ['conscientiousness', 'agreeableness']); // Big Five order
-        $this->putJson('/api/partner/trait-preferences', ['traits' => ['neuroticism']])->assertUnprocessable()->assertJsonValidationErrors('traits.0');
-        $this->putJson('/api/partner/trait-preferences', ['traits' => []])->assertOk()->assertJsonPath('data.traits', []);
-
-        $this->app['auth']->forgetGuards();
-        $this->actingAs($this->student($this->bsit, self::TAGUM)->user, 'web')
-            ->putJson('/api/partner/trait-preferences', ['traits' => []])->assertForbidden();
+        $this->getJson('/api/partner/trait-preferences')->assertNotFound();
+        $this->putJson('/api/partner/trait-preferences', ['traits' => ['agreeableness']])->assertNotFound();
     }
 }

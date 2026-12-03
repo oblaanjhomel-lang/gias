@@ -1,5 +1,5 @@
 // Mirrors backend RecommendationService output (via RecommendationResource), placements and suggestions.
-import type { AssessmentReadiness, Trait, TraitResult } from '@/types/assessments'
+import type { AssessmentReadiness } from '@/types/assessments'
 import type { Level } from '@/types/skills'
 
 export type Algorithm = 'cos' | 'wsm' | 'fuzzy'
@@ -126,11 +126,6 @@ export interface RecommendationResult {
   agreement: { all_agree: boolean; top: Record<Algorithm, number | null> }
   excluded: { id: number; company_name: string; city: string; intern_slots: number }[]
   explanations: Explanation[]
-  /** Coordinators/admins only. Informational: never an input to any score. */
-  personality: {
-    student: TraitResult[] | null
-    partners: { partner_id: number; preferred_traits: Trait[] }[]
-  }
 }
 
 export interface DraftProposal {

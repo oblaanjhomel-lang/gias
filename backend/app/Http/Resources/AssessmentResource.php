@@ -25,7 +25,6 @@ class AssessmentResource extends JsonResource
             'id' => $this->id,
             'program' => $this->whenLoaded('program', fn () => ['id' => $this->program->id, 'code' => $this->program->code, 'name' => $this->program->name]),
             'program_id' => $this->program_id,
-            'kind' => $this->kind->value,
             'version' => $this->version,
             'title' => $this->title,
             'instructions' => $this->instructions,
@@ -44,8 +43,6 @@ class AssessmentResource extends JsonResource
                 'position' => $item->position,
                 'prompt' => $item->prompt,
                 'skill' => $item->skill ? ['id' => $item->skill->id, 'name' => $item->skill->name, 'is_active' => $item->skill->is_active] : null,
-                'trait' => $item->trait?->value,
-                'reverse_keyed' => $item->reverse_keyed,
                 'options' => $item->options->map(fn (AssessmentOption $o) => [
                     'id' => $o->id,
                     'position' => $o->position,

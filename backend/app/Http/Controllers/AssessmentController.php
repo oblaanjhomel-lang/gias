@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\AssessmentKind;
 use App\Http\Requests\AssessmentListRequest;
 use App\Http\Requests\ReorderAssessmentItemsRequest;
 use App\Http\Requests\StoreAssessmentRequest;
@@ -20,7 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /**
- * Coordinator (own program) / admin: build, version and publish a program's tests.
+ * Coordinator (own program) / admin: build, version and publish a program's skills assessment.
  */
 class AssessmentController extends Controller
 {
@@ -34,7 +33,6 @@ class AssessmentController extends Controller
     {
         return AssessmentResource::collection($this->builder->list(
             $request->user(),
-            AssessmentKind::from($request->validated('kind')),
             $request->validated('program_id'),
         ));
     }
@@ -43,7 +41,6 @@ class AssessmentController extends Controller
     {
         return new AssessmentResource($this->builder->createDraft(
             $request->user(),
-            AssessmentKind::from($request->validated('kind')),
             $request->validated('program_id'),
         ));
     }

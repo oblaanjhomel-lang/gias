@@ -124,7 +124,7 @@ class PlacementService
 
         $student = $studentUser->student()->first();
         if ($student && ! $this->assessmentStatus->isReady($student)) {
-            $this->fail('student_id', "{$studentUser->name} hasn't completed the skills and personality assessments.");
+            $this->fail('student_id', "{$studentUser->name} hasn't completed the skills assessment.");
         }
 
         $result = $this->recommendations->recommendFor($studentUser, $actor);

@@ -3,21 +3,19 @@
 namespace App\Notifications;
 
 /**
- * To a student whose attempt was reset by their OJT Coordinator, with the reason.
+ * To a student whose skills assessment attempt was reset by their OJT Coordinator, with the reason.
  */
 class AssessmentAttemptResetNotice extends GiasNotification
 {
-    public function __construct(string $kind, string $reason, int $attemptId)
+    public function __construct(string $reason, int $attemptId)
     {
-        $what = $kind === 'skills' ? 'skills assessment' : 'personality questionnaire';
-
         parent::__construct(
             category: 'deadline',
-            message: "Your {$what} attempt was reset: “{$reason}” You can take it again.",
+            message: "Your skills assessment attempt was reset: “{$reason}” You can take it again.",
             actionPath: '/student/assessments',
-            actionLabel: 'Open assessments',
-            meta: ['kind' => $kind, 'reason' => $reason, 'attempt_id' => $attemptId],
-            subject: "GIAS: your {$what} was reset",
+            actionLabel: 'Open assessment',
+            meta: ['reason' => $reason, 'attempt_id' => $attemptId],
+            subject: 'GIAS: your skills assessment was reset',
         );
     }
 }

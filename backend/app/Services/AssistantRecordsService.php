@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AttemptStatus;
 use App\Enums\DeploymentStatus;
 use App\Enums\EvaluationStatus;
@@ -91,7 +90,7 @@ class AssistantRecordsService
                 'student_number' => $s->student_number,
                 'program' => $s->user->program?->code,
                 'account_status' => $s->user->status->value,
-                'assessments' => ['skills' => $status[$s->id]['skills'], 'personality' => $status[$s->id]['personality'], 'ready' => $status[$s->id]['ready']],
+                'skills_assessment' => $status[$s->id]['status'],
                 'deployment_status' => $latest?->status->value,
                 'link' => $pending ? "{$prefix}/approvals" : "{$prefix}/monitoring",
             ];
@@ -114,11 +113,10 @@ class AssistantRecordsService
         Gate::forUser($viewer)->authorize('manageStudent', $student->user); // defence in depth
 
         $status = $this->assessmentStatus->forStudent($student);
-        $personality = AssessmentAttempt::query()
+        $score = AssessmentAttempt::query()
             ->where('student_id', $student->id)
-            ->where('kind', AssessmentKind::Personality)
             ->where('status', AttemptStatus::Submitted)
-            ->value('results');
+            ->value('score_percent');
         $deployment = $student->deployments()
             ->orderByRaw("case when status = 'active' then 0 else 1 end")
             ->orderByDesc('start_date')
@@ -132,13 +130,14 @@ class AssistantRecordsService
             'program' => $student->user->program?->code,
             'year_level' => $student->year_level,
             'account_status' => $student->user->status->value,
-            'assessments' => $status,
+            'skills_assessment' => [
+                'status' => $status['status'],
+                'ready_for_placement' => $status['ready'],
+                'overall_percent' => $score === null ? null : (float) $score,
+            ],
             'skill_levels' => $student->skills()->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (Skill $s) => ['skill' => $s->name, 'level' => AttemptService::LEVEL_LABELS[(int) $s->pivot->level] ?? $s->pivot->level])
                 ->all(),
-            'personality_informational_only' => is_array($personality)
-                ? array_map(fn (array $t) => ['trait' => $t['trait'], 'band' => $t['band'] ?? null], $personality)
-                : null,
             'deployment' => $deployment ? $this->deploymentBrief($deployment) : null,
             'link' => $student->user->status === UserStatus::Pending ? "{$prefix}/approvals" : "{$prefix}/monitoring",
         ];

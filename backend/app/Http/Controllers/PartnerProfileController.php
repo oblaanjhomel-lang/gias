@@ -5,10 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\PartnerProgramQueryRequest;
 use App\Http\Requests\UpdatePartnerProgramsRequest;
 use App\Http\Requests\UpdatePartnerSkillsRequest;
-use App\Http\Requests\UpdateTraitPreferencesRequest;
 use App\Http\Resources\PartnerProgramResource;
 use App\Http\Resources\SkillSelectionResource;
-use App\Http\Resources\TraitPreferencesResource;
 use App\Services\PartnerProfileService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -50,15 +48,5 @@ class PartnerProfileController extends Controller
         );
 
         return SkillSelectionResource::collection($result['selected'])->additional(['meta' => ['available' => $result['available']]]);
-    }
-
-    public function traits(Request $request): TraitPreferencesResource
-    {
-        return new TraitPreferencesResource($this->profile->traits($request->user()));
-    }
-
-    public function updateTraits(UpdateTraitPreferencesRequest $request): TraitPreferencesResource
-    {
-        return new TraitPreferencesResource($this->profile->syncTraits($request->user(), $request->validated('traits')));
     }
 }

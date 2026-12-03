@@ -8,8 +8,8 @@ use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * A coordinator / admin published a version of a program's skills test or personality
- * questionnaire (AssessmentBuilderService).
+ * A coordinator / admin published a version of a program's skills assessment
+ * (AssessmentBuilderService).
  */
 class AssessmentPublished implements ShouldDispatchAfterCommit
 {

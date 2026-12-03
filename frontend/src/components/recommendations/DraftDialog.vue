@@ -138,7 +138,7 @@ useDialog(dialog, {
               {{ plan.not_assessed.map((s) => s.name).join(', ') }}
             </p>
             <p class="mt-1 text-xs text-ink/70">
-              Left out: they haven’t submitted both the skills and personality assessments.
+              Left out: they haven’t submitted the skills assessment.
             </p>
           </div>
 

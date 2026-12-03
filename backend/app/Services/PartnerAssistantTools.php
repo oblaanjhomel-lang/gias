@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * GIAS Assistant tools for an INDUSTRY PARTNER: only interns whose deployment at their site is
- * active or completed (R2), hosting history as counts (R3). Never personality results,
- * assessment data, or any student who isn't deployed with them.
+ * active or completed (R2), hosting history as counts (R3). Never assessment data (scores,
+ * levels or answers), or any student who isn't deployed with them.
  */
 class PartnerAssistantTools extends AssistantToolset
 {
@@ -30,7 +30,7 @@ class PartnerAssistantTools extends AssistantToolset
                 'intern_name' => self::text('The intern\'s full name as listed by list_my_interns.'),
             ], ['intern_name']),
             self::tool('list_reports_awaiting_signature', 'Weekly reports from the partner\'s interns that are waiting for the partner\'s countersignature (oldest first).'),
-            self::tool('get_my_slots_and_programs', 'The partner\'s intern slots, open slots, the programs they accept interns from, and their preferred personality traits.'),
+            self::tool('get_my_slots_and_programs', 'The partner\'s intern slots, open slots, and the programs they accept interns from.'),
             self::tool('get_my_hosting_history', 'How many interns the partner hosted per academic term and program (counts only): hosted, completed, withdrawn, active.'),
         ];
     }
@@ -111,7 +111,6 @@ class PartnerAssistantTools extends AssistantToolset
             'active_interns' => $active,
             'open_slots' => max(0, $partner->intern_slots - $active),
             'accepted_programs' => array_map(fn (array $p) => ['code' => $p['code'], 'name' => $p['name']], $this->profile->programs($user)),
-            'preferred_traits' => $this->profile->traits($user),
             'link' => '/partner/skills',
         ];
     }

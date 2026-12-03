@@ -1,16 +1,14 @@
 import http from '@/lib/http'
 import type {
   Assessment,
-  AssessmentKind,
   AssessmentSettings,
   AttemptReview,
   CurrentAttempt,
-  PersonalityItemInput,
   ProgramAssessmentStatus,
   ProgramSkill,
   PublishCheck,
   ResultRow,
-  SkillsItemInput,
+  ItemInput,
   StudentAssessmentOverview,
   StudentResults,
 } from '@/types/assessments'
@@ -54,12 +52,9 @@ export async function deleteProgramSkill(id: number): Promise<void> {
 
 // ---- Builder (coordinator / admin) ----
 
-export async function listVersions(
-  kind: AssessmentKind,
-  programId: number | null,
-): Promise<Assessment[]> {
+export async function listVersions(programId: number | null): Promise<Assessment[]> {
   const { data } = await http.get<{ data: Assessment[] }>('/api/assessments', {
-    params: { kind, ...scope(programId) },
+    params: scope(programId),
   })
   return data.data
 }
@@ -69,15 +64,9 @@ export async function getAssessment(id: number): Promise<Assessment> {
   return data.data
 }
 
-/** A new draft: a clone of the published version, or empty / the personality template. */
-export async function createDraft(
-  kind: AssessmentKind,
-  programId: number | null,
-): Promise<Assessment> {
-  const { data } = await http.post<{ data: Assessment }>('/api/assessments', {
-    kind,
-    ...scope(programId),
-  })
+/** A new draft: a clone of the published version, or an empty one. */
+export async function createDraft(programId: number | null): Promise<Assessment> {
+  const { data } = await http.post<{ data: Assessment }>('/api/assessments', scope(programId))
   return data.data
 }
 
@@ -89,18 +78,12 @@ export async function updateSettings(
   return data.data
 }
 
-export async function addItem(
-  id: number,
-  item: SkillsItemInput | PersonalityItemInput,
-): Promise<Assessment> {
+export async function addItem(id: number, item: ItemInput): Promise<Assessment> {
   const { data } = await http.post<{ data: Assessment }>(`/api/assessments/${id}/items`, item)
   return data.data
 }
 
-export async function updateItem(
-  itemId: number,
-  item: SkillsItemInput | PersonalityItemInput,
-): Promise<Assessment> {
+export async function updateItem(itemId: number, item: ItemInput): Promise<Assessment> {
   const { data } = await http.put<{ data: Assessment }>(`/api/assessment-items/${itemId}`, item)
   return data.data
 }
@@ -161,18 +144,13 @@ export async function programStatus(programId: number): Promise<ProgramAssessmen
 
 // ---- Student ----
 
-export async function myAssessments(): Promise<Record<AssessmentKind, StudentAssessmentOverview>> {
-  const { data } = await http.get<{ data: Record<AssessmentKind, StudentAssessmentOverview> }>(
-    '/api/student/assessments',
-  )
+export async function myAssessment(): Promise<StudentAssessmentOverview> {
+  const { data } = await http.get<{ data: StudentAssessmentOverview }>('/api/student/assessment')
   return data.data
 }
 
-export async function start(kind: AssessmentKind, consent = false): Promise<CurrentAttempt> {
-  const { data } = await http.post<{ data: CurrentAttempt }>(
-    `/api/student/assessments/${kind}/start`,
-    kind === 'personality' ? { consent } : {},
-  )
+export async function start(): Promise<CurrentAttempt> {
+  const { data } = await http.post<{ data: CurrentAttempt }>('/api/student/assessment/start')
   return data.data
 }
 
@@ -183,7 +161,7 @@ export async function currentAttempt(attemptId: number): Promise<CurrentAttempt>
 
 export async function saveAnswer(
   attemptId: number,
-  answer: { item_id: number; option_id?: number; likert?: number },
+  answer: { item_id: number; option_id: number },
 ): Promise<{ item_id: number; answered: number; total: number; remaining_seconds: number | null }> {
   const { data } = await http.put<{
     data: { item_id: number; answered: number; total: number; remaining_seconds: number | null }

@@ -11,12 +11,17 @@ use RuntimeException;
 class AssessmentIncompleteException extends RuntimeException
 {
     /**
-     * @param  array{skills: string, personality: string, ready: bool}  $status
+     * @param  array{status: string, ready: bool}  $status
      */
     public function __construct(public readonly string $studentName, public readonly array $status)
     {
-        parent::__construct("{$studentName} hasn't completed the skills and personality assessments.");
+        parent::__construct("{$studentName} hasn't completed the skills assessment.");
     }
+
+    /**
+     * An expected answer (409), not a fault: don't write it to the error log.
+     */
+    public function report(): void {}
 
     public function render(): JsonResponse
     {

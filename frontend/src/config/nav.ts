@@ -34,7 +34,7 @@ export const navByRole: Record<Role, NavItem[]> = {
   partner: [
     { label: 'Dashboard', to: '/partner' },
     { label: 'Our site on map', to: '/partner/map' },
-    { label: 'Skills & preferences', to: '/partner/skills' },
+    { label: 'Programs & skills', to: '/partner/skills' },
     { label: 'Our interns', to: '/partner/interns' },
     { label: 'Evaluate interns', to: '/partner/evaluations' },
   ],

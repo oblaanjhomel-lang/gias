@@ -103,14 +103,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/recommendations/export', RecommendationExportController::class);
     });
 
-    // Partner matching profile (Module 5R): accepted programs, skills per program, traits.
+    // Partner matching profile (Module 5R): accepted programs and the skills needed per program.
     Route::middleware('role:partner')->prefix('partner')->group(function () {
         Route::get('/programs', [PartnerProfileController::class, 'programs']);
         Route::put('/programs', [PartnerProfileController::class, 'updatePrograms']);
         Route::get('/skills', [PartnerProfileController::class, 'skills'])->name('partner.skills.show');
         Route::put('/skills', [PartnerProfileController::class, 'updateSkills']);
-        Route::get('/trait-preferences', [PartnerProfileController::class, 'traits']);
-        Route::put('/trait-preferences', [PartnerProfileController::class, 'updateTraits']);
         // Counts per accepted program only: no names, ids or any per-student data (Revision R2).
         Route::get('/matching-summary', [RecommendationController::class, 'partnerSummary']);
     });
@@ -137,7 +135,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 });
 
-// Module 5R: per-program skills, skills assessment and personality questionnaire.
+// Module 5R: per-program skills and the skills assessment (one published version per program).
 // Coordinator: own program only (ProgramAccessService → 403); admin: any, with program_id.
 Route::middleware(['auth:sanctum', 'role:admin,coordinator'])->group(function () {
     Route::get('/program-skills', [ProgramSkillController::class, 'index']);
@@ -167,8 +165,8 @@ Route::middleware(['auth:sanctum', 'role:admin,coordinator'])->group(function ()
 });
 
 Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->controller(StudentAssessmentController::class)->group(function () {
-    Route::get('/assessments', 'index');
-    Route::post('/assessments/{kind}/start', 'start')->whereIn('kind', ['skills', 'personality']);
+    Route::get('/assessment', 'index');
+    Route::post('/assessment/start', 'start');
     Route::get('/attempts/{attempt}', 'show')->whereNumber('attempt');
     Route::put('/attempts/{attempt}/answers', 'answer')->whereNumber('attempt')->middleware('throttle:60,1,assessment-answers');
     Route::post('/attempts/{attempt}/submit', 'submit')->whereNumber('attempt');

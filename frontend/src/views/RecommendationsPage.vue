@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import CompareView from '@/components/recommendations/CompareView.vue'
 import DraftDialog from '@/components/recommendations/DraftDialog.vue'
-import PersonalityCard from '@/components/recommendations/PersonalityCard.vue'
 import PlaceDialog from '@/components/recommendations/PlaceDialog.vue'
 import RankingTable from '@/components/recommendations/RankingTable.vue'
 import StudentQueue from '@/components/recommendations/StudentQueue.vue'
@@ -159,8 +158,6 @@ async function openDraft(): Promise<void> {
               Placed at {{ student.placement.company_name }}
             </p>
           </section>
-
-          <PersonalityCard />
 
           <CompareView v-if="store.view === 'compare'" :key="student.id" />
           <RankingTable

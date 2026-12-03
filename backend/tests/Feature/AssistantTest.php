@@ -101,8 +101,7 @@ class AssistantTest extends TestCase
         $this->assertSame(self::FAKE_KEY, $this->recordedRequest()->header('x-api-key')[0]);
         $this->assertNotEmpty($this->recordedRequest()->header('anthropic-version')[0]);
 
-        $personalityRule = str_contains($payload['system'], 'PERSONALITY:');
-        $this->assertSame(in_array($role, ['coordinator', 'admin'], true), $personalityRule);
+        $this->assertStringNotContainsStringIgnoringCase('personality', $payload['system']); // there is no personality test
     }
 
     // Tool loop

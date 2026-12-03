@@ -10,13 +10,12 @@ import type { Program } from '@/types/accounts'
 
 /**
  * /coordinator/assessments and /admin/assessments (Module 5R): the program's skills test,
- * personality questionnaire, program skills and results. Admins pick the program.
+ * program skills and results. Admins pick the program.
  */
-type Tab = 'skills' | 'personality' | 'program-skills' | 'results'
+type Tab = 'skills' | 'program-skills' | 'results'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'skills', label: 'Skills test' },
-  { key: 'personality', label: 'Personality test' },
   { key: 'program-skills', label: 'Program skills' },
   { key: 'results', label: 'Results' },
 ]
@@ -33,7 +32,7 @@ const ready = computed(() => !isAdmin.value || store.programId !== null)
 async function loadAll(): Promise<void> {
   store.reset()
   if (!ready.value) return
-  await Promise.all([store.loadSkills(), store.loadKind('skills'), store.loadKind('personality')])
+  await Promise.all([store.loadSkills(), store.loadTest()])
 }
 
 watch(programChoice, (value) => {
@@ -67,9 +66,8 @@ function onTabKey(event: KeyboardEvent, index: number): void {
       <div>
         <h1 class="font-serif text-[26px] leading-tight font-semibold text-ink">Assessments</h1>
         <p class="mt-1 max-w-2xl text-sm text-ink/70">
-          Students’ skill levels come only from the skills test. The personality questionnaire is
-          for information and never changes a recommendation score. Students must submit both to be
-          placed.
+          Students’ skill levels come only from the skills test, and a student must submit it before
+          they can be recommended or placed.
         </p>
       </div>
       <div v-if="isAdmin" class="w-72">
@@ -141,8 +139,7 @@ function onTabKey(event: KeyboardEvent, index: number): void {
         tabindex="0"
         class="focus:outline-none"
       >
-        <AssessmentBuilder v-if="tab === 'skills'" kind="skills" />
-        <AssessmentBuilder v-else-if="tab === 'personality'" kind="personality" />
+        <AssessmentBuilder v-if="tab === 'skills'" />
         <ProgramSkillsTab v-else-if="tab === 'program-skills'" />
         <ResultsTab v-else :key="store.programId ?? 'own'" />
       </div>

@@ -3,17 +3,15 @@ import * as api from '@/api/assessments'
 import { errorMessage } from '@/lib/apiErrors'
 import type {
   Assessment,
-  AssessmentKind,
   AssessmentSettings,
-  PersonalityItemInput,
+  ItemInput,
   ProgramSkill,
   PublishCheck,
   ResultRow,
-  SkillsItemInput,
 } from '@/types/assessments'
 
 /**
- * Coordinator / admin "Assessments" page (Module 5R): program skills, the two test builders
+ * Coordinator / admin "Assessments" page (Module 5R): program skills, the skills test builder
  * and results. A coordinator works on their own program (programId stays null); an admin
  * picks one.
  */
@@ -24,9 +22,9 @@ export const useAssessmentsStore = defineStore('assessments', {
     skills: [] as ProgramSkill[],
     loadingSkills: false,
 
-    versions: { skills: [], personality: [] } as Record<AssessmentKind, Assessment[]>,
-    current: { skills: null, personality: null } as Record<AssessmentKind, Assessment | null>,
-    loadingKind: null as AssessmentKind | null,
+    versions: [] as Assessment[],
+    current: null as Assessment | null,
+    loadingTest: false,
 
     results: [] as ResultRow[],
     loadingResults: false,
@@ -49,8 +47,8 @@ export const useAssessmentsStore = defineStore('assessments', {
 
     reset(): void {
       this.skills = []
-      this.versions = { skills: [], personality: [] }
-      this.current = { skills: null, personality: null }
+      this.versions = []
+      this.current = null
       this.results = []
       this.notice = null
       this.error = null
@@ -76,43 +74,38 @@ export const useAssessmentsStore = defineStore('assessments', {
     // ---- Builder ----
 
     /** All versions; shows the draft if there is one, else the published, else the newest. */
-    async loadKind(kind: AssessmentKind, showId?: number): Promise<void> {
-      this.loadingKind = kind
+    async loadTest(showId?: number): Promise<void> {
+      this.loadingTest = true
       try {
-        const versions = await api.listVersions(kind, this.programId)
-        this.versions[kind] = versions
+        const versions = await api.listVersions(this.programId)
+        this.versions = versions
         const pick =
           versions.find((v) => v.id === showId) ??
           versions.find((v) => v.status === 'draft') ??
           versions.find((v) => v.status === 'published') ??
           versions[0]
-        this.current[kind] = pick ? await api.getAssessment(pick.id) : null
+        this.current = pick ? await api.getAssessment(pick.id) : null
       } catch (e) {
         this.fail(e)
       } finally {
-        this.loadingKind = null
+        this.loadingTest = false
       }
     },
 
-    async show(kind: AssessmentKind, id: number): Promise<void> {
+    async show(id: number): Promise<void> {
       try {
-        this.current[kind] = await api.getAssessment(id)
+        this.current = await api.getAssessment(id)
       } catch (e) {
         this.fail(e)
       }
     },
 
     /** Runs a change that returns the updated assessment; refreshes the versions list. */
-    async change(
-      kind: AssessmentKind,
-      run: () => Promise<Assessment>,
-      message: string,
-    ): Promise<boolean> {
+    async change(run: () => Promise<Assessment>, message: string): Promise<boolean> {
       this.working = true
       try {
-        const updated = await run()
-        this.current[kind] = updated
-        this.versions[kind] = await api.listVersions(kind, this.programId)
+        this.current = await run()
+        this.versions = await api.listVersions(this.programId)
         this.say(message)
         return true
       } catch (e) {
@@ -123,69 +116,58 @@ export const useAssessmentsStore = defineStore('assessments', {
       }
     },
 
-    createDraft(kind: AssessmentKind): Promise<boolean> {
-      return this.change(kind, () => api.createDraft(kind, this.programId), 'Draft created.')
+    createDraft(): Promise<boolean> {
+      return this.change(() => api.createDraft(this.programId), 'Draft created.')
     },
 
-    newVersion(kind: AssessmentKind): Promise<boolean> {
-      const id = this.current[kind]?.id
+    newVersion(): Promise<boolean> {
+      const id = this.current?.id
       if (!id) return Promise.resolve(false)
       return this.change(
-        kind,
         () => api.newVersion(id),
         'New draft version created from this one. Edit it, then publish.',
       )
     },
 
-    saveSettings(kind: AssessmentKind, settings: AssessmentSettings): Promise<boolean> {
-      const id = this.current[kind]?.id
+    saveSettings(settings: AssessmentSettings): Promise<boolean> {
+      const id = this.current?.id
       if (!id) return Promise.resolve(false)
-      return this.change(kind, () => api.updateSettings(id, settings), 'Settings saved.')
+      return this.change(() => api.updateSettings(id, settings), 'Settings saved.')
     },
 
     /** Throws on validation errors so the item dialog can show them. */
-    async saveItem(
-      kind: AssessmentKind,
-      itemId: number | null,
-      item: SkillsItemInput | PersonalityItemInput,
-    ): Promise<void> {
-      const id = this.current[kind]?.id
+    async saveItem(itemId: number | null, item: ItemInput): Promise<void> {
+      const id = this.current?.id
       if (!id) return
-      const updated =
+      this.current =
         itemId === null ? await api.addItem(id, item) : await api.updateItem(itemId, item)
-      this.current[kind] = updated
       this.say(itemId === null ? 'Question added.' : 'Question saved.')
     },
 
-    deleteItem(kind: AssessmentKind, itemId: number): Promise<boolean> {
-      return this.change(kind, () => api.deleteItem(itemId), 'Question deleted.')
+    deleteItem(itemId: number): Promise<boolean> {
+      return this.change(() => api.deleteItem(itemId), 'Question deleted.')
     },
 
-    move(kind: AssessmentKind, itemId: number, direction: -1 | 1): Promise<boolean> {
-      const current = this.current[kind]
+    move(itemId: number, direction: -1 | 1): Promise<boolean> {
+      const current = this.current
       const ids = (current?.items ?? []).map((i) => i.id)
       const index = ids.indexOf(itemId)
       const target = index + direction
       if (!current || index < 0 || target < 0 || target >= ids.length) return Promise.resolve(false)
       ;[ids[index], ids[target]] = [ids[target]!, ids[index]!]
-      return this.change(
-        kind,
-        () => api.reorder(current.id, ids),
-        `Moved to position ${target + 1}.`,
-      )
+      return this.change(() => api.reorder(current.id, ids), `Moved to position ${target + 1}.`)
     },
 
-    async publishCheck(kind: AssessmentKind): Promise<PublishCheck | null> {
-      const id = this.current[kind]?.id
+    async publishCheck(): Promise<PublishCheck | null> {
+      const id = this.current?.id
       if (!id) return null
       return api.publishCheck(id)
     },
 
-    publish(kind: AssessmentKind): Promise<boolean> {
-      const id = this.current[kind]?.id
+    publish(): Promise<boolean> {
+      const id = this.current?.id
       if (!id) return Promise.resolve(false)
       return this.change(
-        kind,
         () => api.publish(id),
         'Published. Students who haven’t taken it yet were notified.',
       )
@@ -193,13 +175,13 @@ export const useAssessmentsStore = defineStore('assessments', {
 
     // ---- Results ----
 
-    async loadResults(kind: AssessmentKind): Promise<void> {
+    async loadResults(): Promise<void> {
       this.loadingResults = true
       try {
-        const versions = this.versions[kind].length
-          ? this.versions[kind]
-          : await api.listVersions(kind, this.programId)
-        this.versions[kind] = versions
+        const versions = this.versions.length
+          ? this.versions
+          : await api.listVersions(this.programId)
+        this.versions = versions
         const any = versions.find((v) => v.status === 'published') ?? versions[0]
         this.results = any ? await api.results(any.id) : []
       } catch (e) {

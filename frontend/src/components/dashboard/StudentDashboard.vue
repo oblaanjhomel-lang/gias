@@ -77,8 +77,8 @@ const reportStatus: Record<string, string> = {
       >
         <h2 class="font-serif text-xl font-semibold text-ink">No placement yet</h2>
         <p class="mx-auto mt-2 max-w-md text-sm text-ink/70">
-          Your OJT Coordinator assigns your Industry Partner. Complete your skills assessment and
-          personality questionnaire to be considered for placement, and explore partners near you.
+          Your OJT Coordinator assigns your Industry Partner. Complete your skills assessment to be
+          considered for placement, and explore partners near you.
         </p>
         <div class="mt-5 flex justify-center gap-3">
           <RouterLink

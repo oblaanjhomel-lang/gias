@@ -91,14 +91,4 @@ class IndustryPartner extends Model
     {
         return $this->belongsToMany(Program::class, 'partner_programs');
     }
-
-    /**
-     * Preferred personality traits (informational only).
-     *
-     * @return HasMany<PartnerTraitPreference, $this>
-     */
-    public function traitPreferences(): HasMany
-    {
-        return $this->hasMany(PartnerTraitPreference::class);
-    }
 }

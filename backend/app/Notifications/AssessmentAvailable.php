@@ -3,21 +3,19 @@
 namespace App\Notifications;
 
 /**
- * To a student when their program publishes a test they haven't taken.
+ * To a student when their program publishes the skills assessment and they have no attempt.
  */
 class AssessmentAvailable extends GiasNotification
 {
-    public function __construct(string $kind, int $assessmentId)
+    public function __construct(int $assessmentId)
     {
-        $what = $kind === 'skills' ? 'skills assessment' : 'personality questionnaire';
-
         parent::__construct(
             category: 'deadline',
-            message: "Your program’s {$what} is ready. Complete it to be considered for placement.",
+            message: 'Your program’s skills assessment is ready. Complete it to be considered for placement.',
             actionPath: '/student/assessments',
-            actionLabel: 'Open assessments',
-            meta: ['kind' => $kind, 'assessment_id' => $assessmentId],
-            subject: "GIAS: your {$what} is ready",
+            actionLabel: 'Open assessment',
+            meta: ['assessment_id' => $assessmentId],
+            subject: 'GIAS: your skills assessment is ready',
         );
     }
 }

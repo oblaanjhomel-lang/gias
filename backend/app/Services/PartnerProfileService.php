@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\PersonalityTrait;
 use App\Models\IndustryPartner;
 use App\Models\Program;
 use App\Models\Skill;
@@ -11,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The signed-in partner's matching profile (Module 5R): accepted programs, needed skills per
- * accepted program, and preferred personality traits (informational only).
+ * The signed-in partner's matching profile (Module 5R): accepted programs, and the skills
+ * needed per accepted program. Intern slots stay one shared pool.
  */
 class PartnerProfileService
 {
@@ -112,45 +111,6 @@ class PartnerProfileService
         });
 
         return ['selected' => $this->skillList($profile, $programId), 'available' => $this->available($programId)];
-    }
-
-    // Preferred traits (informational only)
-
-    /**
-     * @return list<string>
-     */
-    public function traits(User $partnerUser): array
-    {
-        return $this->traitList($this->profile($partnerUser));
-    }
-
-    /**
-     * @param  list<string>  $traits
-     * @return list<string>
-     */
-    public function syncTraits(User $partnerUser, array $traits): array
-    {
-        $profile = $this->profile($partnerUser);
-        $traits = array_values(array_unique($traits));
-
-        DB::transaction(function () use ($profile, $traits) {
-            $profile->traitPreferences()->delete();
-            foreach ($traits as $trait) {
-                $profile->traitPreferences()->create(['trait' => $trait]);
-            }
-        });
-
-        return $this->traitList($profile);
-    }
-
-    /**
-     * @return list<string> in the standard Big Five order
-     */
-    private function traitList(IndustryPartner $profile): array
-    {
-        $chosen = $profile->traitPreferences()->pluck('trait')->map(fn (PersonalityTrait $t) => $t->value)->all();
-
-        return array_values(array_filter(PersonalityTrait::values(), fn (string $t) => in_array($t, $chosen, true)));
     }
 
     /**

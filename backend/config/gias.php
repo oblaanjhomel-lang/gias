@@ -123,51 +123,11 @@ return [
         ],
     ],
 
-    /*
-    | Module 5R personality questionnaire: the starting items of every program's FIRST
-    | personality draft (a coordinator may edit the draft before publishing).
-    |
-    | Source: the Mini-IPIP (Donnellan, Oswald, Baird & Lucas, 2006, Psychological Assessment
-    | 18(2), 192–203), 20 items drawn from the public-domain International Personality Item
-    | Pool, https://ipip.ori.org. Answered on a 5-point scale; reverse_keyed items score 6 − x.
-    | "Intellect/Imagination" is reported as openness. The four Neuroticism items are reported
-    | as emotional_stability, so their keying is flipped (a Neuroticism "+" item is reverse-keyed
-    | here). Verify the wording against the IPIP site before a formal study.
-    */
-    'personality_template' => [
-        'title' => 'Personality questionnaire',
-        'instructions' => 'Describe yourself as you generally are now, not as you wish to be in the future. '
-            .'Read each statement and choose how well it describes you. There are no right or wrong answers.',
-        'items' => [
-            ['trait' => 'extraversion', 'prompt' => 'Am the life of the party.', 'reverse_keyed' => false],
-            ['trait' => 'agreeableness', 'prompt' => 'Sympathize with others’ feelings.', 'reverse_keyed' => false],
-            ['trait' => 'conscientiousness', 'prompt' => 'Get chores done right away.', 'reverse_keyed' => false],
-            ['trait' => 'emotional_stability', 'prompt' => 'Have frequent mood swings.', 'reverse_keyed' => true],
-            ['trait' => 'openness', 'prompt' => 'Have a vivid imagination.', 'reverse_keyed' => false],
-            ['trait' => 'extraversion', 'prompt' => 'Don’t talk a lot.', 'reverse_keyed' => true],
-            ['trait' => 'agreeableness', 'prompt' => 'Am not interested in other people’s problems.', 'reverse_keyed' => true],
-            ['trait' => 'conscientiousness', 'prompt' => 'Often forget to put things back in their proper place.', 'reverse_keyed' => true],
-            ['trait' => 'emotional_stability', 'prompt' => 'Am relaxed most of the time.', 'reverse_keyed' => false],
-            ['trait' => 'openness', 'prompt' => 'Am not interested in abstract ideas.', 'reverse_keyed' => true],
-            ['trait' => 'extraversion', 'prompt' => 'Talk to a lot of different people at parties.', 'reverse_keyed' => false],
-            ['trait' => 'agreeableness', 'prompt' => 'Feel others’ emotions.', 'reverse_keyed' => false],
-            ['trait' => 'conscientiousness', 'prompt' => 'Like order.', 'reverse_keyed' => false],
-            ['trait' => 'emotional_stability', 'prompt' => 'Get upset easily.', 'reverse_keyed' => true],
-            ['trait' => 'openness', 'prompt' => 'Have difficulty understanding abstract ideas.', 'reverse_keyed' => true],
-            ['trait' => 'extraversion', 'prompt' => 'Keep in the background.', 'reverse_keyed' => true],
-            ['trait' => 'agreeableness', 'prompt' => 'Am not really interested in others.', 'reverse_keyed' => true],
-            ['trait' => 'conscientiousness', 'prompt' => 'Make a mess of things.', 'reverse_keyed' => true],
-            ['trait' => 'emotional_stability', 'prompt' => 'Seldom feel blue.', 'reverse_keyed' => false],
-            ['trait' => 'openness', 'prompt' => 'Do not have a good imagination.', 'reverse_keyed' => true],
-        ],
-    ],
-
     // Module 5R skills test defaults and limits.
     'assessments' => [
         'bands' => ['beginner_min' => 40, 'intermediate_min' => 60, 'advanced_min' => 80],
         'skills_min_items' => 10,
         'items_per_skill' => 2,
-        'items_per_trait' => 2,
     ],
 
     // Revision R2: a partner's "fit from assessed students" counts students whose WSM score for

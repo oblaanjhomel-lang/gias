@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useStudentAssessmentsStore } from '@/stores/studentAssessments'
-import { LIKERT_LABELS } from '@/types/assessments'
 
 /**
  * Taking a test: one question per screen, a navigator grid, autosave after each choice,
@@ -24,7 +23,6 @@ let timer: ReturnType<typeof setInterval> | null = null
 const current = computed(() => store.attempt)
 const items = computed(() => current.value?.items ?? [])
 const item = computed(() => items.value[index.value] ?? null)
-const isSkills = computed(() => current.value?.assessment.kind === 'skills')
 const unanswered = computed(
   () => items.value.filter((i) => store.answers[i.id] === undefined).length,
 )
@@ -192,7 +190,7 @@ const secondary =
               {{ item.prompt }}
             </legend>
 
-            <div v-if="isSkills" class="mt-4 space-y-2">
+            <div class="mt-4 space-y-2">
               <label
                 v-for="option in item.options"
                 :key="option.id"
@@ -209,25 +207,6 @@ const secondary =
                   @change="choose(option.id)"
                 />
                 <span class="text-ink">{{ option.label }}</span>
-              </label>
-            </div>
-
-            <div v-else class="mt-4 grid gap-2 sm:grid-cols-5">
-              <label
-                v-for="(label, i) in LIKERT_LABELS"
-                :key="i"
-                class="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-ink/20 px-2 py-3 text-center text-xs text-ink hover:border-brand has-[:checked]:border-brand has-[:checked]:bg-brand/5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand"
-              >
-                <input
-                  type="radio"
-                  :name="`item-${item.id}`"
-                  :value="i + 1"
-                  :checked="store.answers[item.id] === i + 1"
-                  :disabled="!!closed"
-                  class="h-4 w-4 accent-brand"
-                  @change="choose(i + 1)"
-                />
-                {{ label }}
               </label>
             </div>
           </fieldset>
@@ -291,7 +270,7 @@ const secondary =
       title="Submit your answers?"
       :message="
         unanswered > 0
-          ? `You have ${unanswered} unanswered question${unanswered === 1 ? '' : 's'}${isSkills ? ', which count as wrong' : ''}. You can’t change your answers after submitting.`
+          ? `You have ${unanswered} unanswered question${unanswered === 1 ? '' : 's'}, which count as wrong. You can’t change your answers after submitting.`
           : 'You answered every question. You can’t change your answers after submitting.'
       "
       confirm-label="Submit"

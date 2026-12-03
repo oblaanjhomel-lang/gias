@@ -60,8 +60,7 @@ const store = useRecommendationsStore()
             :id="`not-ready-${student.id}`"
             class="block text-xs text-accent-ink"
           >
-            Assessment not completed (skills: {{ student.assessment.skills.replace('_', ' ') }},
-            personality: {{ student.assessment.personality.replace('_', ' ') }})
+            Assessment not completed ({{ student.assessment.status.replace('_', ' ') }})
           </span>
           <span class="block truncate text-xs text-ink/70">
             {{ student.city }}

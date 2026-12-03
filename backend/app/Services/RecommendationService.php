@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\DeploymentStatus;
-use App\Enums\PersonalityTrait;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Exceptions\AssessmentIncompleteException;
@@ -25,9 +24,7 @@ use Illuminate\Support\Facades\DB;
  * student's program and have open slots (open = intern_slots − active deployments, one shared
  * pool), plus the partner where the student is already placed. Vectors use that program's
  * active skills and the partner's needs for that program. Student levels come only from
- * the skills assessment; a student must have SUBMITTED both assessments to be recommended.
- * Personality results are shown to coordinators/admins for information and are NEVER an
- * input to the three algorithms.
+ * the skills assessment; a student must have SUBMITTED it to be recommended or placed.
  */
 class RecommendationService
 {
@@ -43,8 +40,8 @@ class RecommendationService
 
     /**
      * Full recommendation for one student: rankings per algorithm, comparison, agreement,
-     * explanations, the full partners left out, and (informational) personality data.
-     * 409 (assessment_incomplete) when the student hasn't submitted both assessments.
+     * explanations and the full partners left out.
+     * 409 (assessment_incomplete) when the student hasn't submitted the skills assessment.
      *
      * @return array<string, mixed>
      */
@@ -158,47 +155,11 @@ class RecommendationService
             ])->values()->all(),
             'explanations' => $explanations,
             'settings' => $settings,
-            'personality' => $this->personality($student, $candidates->modelKeys()),
         ];
     }
 
     /**
-     * For coordinators/admins only (the only viewers of recommendFor). Informational: the
-     * student's trait profile and each candidate partner's preferred traits. Not an input
-     * to any score.
-     *
-     * @param  list<int>  $partnerIds  industry_partners.id
-     * @return array{student: list<array<string, mixed>>|null, partners: list<array{partner_id: int, preferred_traits: list<string>}>}
-     */
-    private function personality(Student $student, array $partnerIds): array
-    {
-        $attempt = $student->assessmentAttempts()
-            ->where('kind', 'personality')
-            ->where('status', 'submitted')
-            ->first();
-
-        $preferred = [];
-        DB::table('partner_trait_preferences as t')
-            ->join('industry_partners as ip', 'ip.id', '=', 't.industry_partner_id')
-            ->whereIn('t.industry_partner_id', $partnerIds)
-            ->get(['ip.user_id', 't.trait'])
-            ->each(function (object $r) use (&$preferred) {
-                $preferred[$r->user_id][] = $r->trait;
-            });
-
-        $order = array_flip(PersonalityTrait::values());
-        $partners = [];
-        foreach (IndustryPartner::query()->whereIn('id', $partnerIds)->pluck('user_id') as $userId) {
-            $traits = $preferred[$userId] ?? [];
-            usort($traits, fn (string $a, string $b) => $order[$a] <=> $order[$b]);
-            $partners[] = ['partner_id' => (int) $userId, 'preferred_traits' => $traits];
-        }
-
-        return ['student' => $attempt?->results, 'partners' => $partners];
-    }
-
-    /**
-     * 409 unless the student has submitted both assessments.
+     * 409 unless the student has submitted the skills assessment.
      */
     private function ensureReady(Student $student): void
     {
@@ -261,8 +222,8 @@ class RecommendationService
      * A greedy plan for every unplaced, READY student in scope. NOTHING is saved.
      * All (student, partner) scores sorted high → low; assign while the partner has capacity,
      * one partner per student. A student is only paired with partners accepting their
-     * program. Pairs scoring 0 are never proposed. Students who haven't submitted both
-     * assessments are listed separately as not_assessed.
+     * program. Pairs scoring 0 are never proposed. Students who haven't submitted the skills
+     * assessment are listed separately as not_assessed.
      *
      * @return array{algorithm: string, proposals: list<array<string, mixed>>, unassigned: list<array<string, mixed>>, not_assessed: list<array<string, mixed>>}
      */
@@ -385,7 +346,7 @@ class RecommendationService
 
     /**
      * Partner view (Revision R2): COUNTS per accepted program only, never names, ids or any
-     * per-student data. Per program: assessed (both tests submitted), unplaced (no active
+     * per-student data. Per program: assessed (skills assessment submitted), unplaced (no active
      * deployment) active students, and how many of them score ≥ gias.partner_fit_threshold
      * on WSM for this partner.
      *

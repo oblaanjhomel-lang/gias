@@ -37,16 +37,6 @@ const actions = computed(() => [
         },
       ]
     : []),
-  ...(props.data.queue.publish_personality_test
-    ? [
-        {
-          label: 'Publish your personality test',
-          detail: 'Students can’t be placed without it',
-          count: 1,
-          to: '/coordinator/assessments',
-        },
-      ]
-    : []),
   {
     label: 'Student approvals',
     detail: 'Accounts waiting for you',

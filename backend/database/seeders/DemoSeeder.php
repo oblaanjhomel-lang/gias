@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AssessmentStatus;
 use App\Enums\AttemptStatus;
 use App\Enums\DeploymentStatus;
@@ -32,7 +31,6 @@ use App\Support\AcademicTerm;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Clickbar\Magellan\Data\Geometries\Point;
-use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -48,8 +46,8 @@ use RuntimeException;
  * Idempotent (updateOrCreate on email) and deterministic (fixed random seed).
  * Every demo account's password is "password".
  *
- * Module 5R: every program gets its skills, a published skills test and personality
- * questionnaire (DemoAssessmentBank); partners accept programs and set needs per program;
+ * Module 5R: every program gets its skills and a published skills test
+ * (DemoAssessmentBank); partners accept programs and set needs per program;
  * students' skill levels come from their seeded attempts. Placed students are all "ready".
  */
 class DemoSeeder extends Seeder
@@ -156,26 +154,23 @@ class DemoSeeder extends Seeder
         });
     }
 
-    // ---- Module 5R: per-program skills, tests, partner profiles and attempts ----
+    // ---- Module 5R: per-program skills, skills tests, partner profiles and attempts ----
 
-    /** Every placed student (and a few unplaced ones) is "ready": both tests submitted. */
-    private const READY_UNTIL = 48; // student indexes 0..47
+    /** Student indexes 0..47 (80 %, every placed student among them) have SUBMITTED the test. */
+    private const SUBMITTED_UNTIL = 48;
 
-    /** Student indexes with only the skills test submitted. */
-    private const SKILLS_ONLY = [48, 49, 50, 51];
-
-    /** Student index with a skills attempt still in progress (an untimed program's test). */
+    /** Student index with an attempt still in progress (an untimed program's test). */
     private const IN_PROGRESS = 52;
 
     private const TESTS_PUBLISHED_AT = '2026-08-03 09:00:00';
 
     /**
-     * Per program: its skills (from DemoAssessmentBank), a published skills test with every
-     * bank question, and a published personality questionnaire from the template. A program
-     * that already has a published test keeps it (re-runs don't create new versions).
+     * Per program: its skills (from DemoAssessmentBank) and a published skills test with every
+     * bank question (4 options each). A program that already has a published test keeps it
+     * (re-runs don't create new versions).
      *
      * @param  array<int, int>  $coordinators  program id => coordinator user id
-     * @return array<int, array{skills: Assessment, personality: Assessment}>
+     * @return array<int, Assessment> program id => published skills test
      */
     private function programTests(Collection $programs, array $coordinators): array
     {
@@ -189,67 +184,47 @@ class DemoSeeder extends Seeder
                 $skillIds[$name] = $skill->id;
             }
 
-            $tests[$program->id] = [
-                'skills' => $this->publishedTest($program, AssessmentKind::Skills, $coordinators, function (Assessment $test) use ($bank, $skillIds) {
-                    $position = 1;
-                    foreach ($bank as $skill => $questions) {
-                        foreach ($questions as $q) {
-                            $item = $test->items()->create(['position' => $position++, 'prompt' => $q[0], 'skill_id' => $skillIds[$skill]]);
-                            $options = [[$q[1], true], [$q[2], false], [$q[3], false], [$q[4], false]];
-                            for ($i = count($options) - 1; $i > 0; $i--) { // deterministic shuffle
-                                $j = mt_rand(0, $i);
-                                [$options[$i], $options[$j]] = [$options[$j], $options[$i]];
-                            }
-                            foreach ($options as $p => [$label, $correct]) {
-                                $item->options()->create(['position' => $p + 1, 'label' => $label, 'is_correct' => $correct]);
-                            }
-                        }
+            $published = Assessment::query()
+                ->where('program_id', $program->id)->where('status', AssessmentStatus::Published)->first();
+            if ($published) {
+                $tests[$program->id] = $published;
+
+                continue;
+            }
+
+            $test = Assessment::create([
+                'program_id' => $program->id,
+                'version' => (int) Assessment::query()->where('program_id', $program->id)->max('version') + 1,
+                'title' => "{$program->code} skills assessment",
+                'instructions' => 'Choose the best answer for each question. Your level in each skill comes from your score.',
+                'time_limit_minutes' => DemoAssessmentBank::TIME_LIMITS[$program->code] ?? null,
+                'status' => AssessmentStatus::Published,
+                'published_at' => self::TESTS_PUBLISHED_AT,
+                'created_by' => $coordinators[$program->id] ?? null,
+            ] + config('gias.assessments.bands'));
+
+            $position = 1;
+            foreach ($bank as $skill => $questions) {
+                foreach ($questions as $q) {
+                    $item = $test->items()->create(['position' => $position++, 'prompt' => $q[0], 'skill_id' => $skillIds[$skill]]);
+                    $options = [[$q[1], true], [$q[2], false], [$q[3], false], [$q[4], false]];
+                    for ($i = count($options) - 1; $i > 0; $i--) { // deterministic shuffle
+                        $j = mt_rand(0, $i);
+                        [$options[$i], $options[$j]] = [$options[$j], $options[$i]];
                     }
-                }),
-                'personality' => $this->publishedTest($program, AssessmentKind::Personality, $coordinators, function (Assessment $test) {
-                    foreach (config('gias.personality_template.items') as $i => $item) {
-                        $test->items()->create(['position' => $i + 1] + $item);
+                    foreach ($options as $p => [$label, $correct]) {
+                        $item->options()->create(['position' => $p + 1, 'label' => $label, 'is_correct' => $correct]);
                     }
-                }),
-            ];
+                }
+            }
+            $tests[$program->id] = $test;
         }
 
         return $tests;
     }
 
     /**
-     * @param  array<int, int>  $coordinators
-     * @param  Closure(Assessment): void  $fill
-     */
-    private function publishedTest(Program $program, AssessmentKind $kind, array $coordinators, Closure $fill): Assessment
-    {
-        $published = Assessment::query()
-            ->where('program_id', $program->id)->where('kind', $kind)->where('status', AssessmentStatus::Published)->first();
-        if ($published) {
-            return $published;
-        }
-
-        $template = config('gias.personality_template');
-        $test = Assessment::create([
-            'program_id' => $program->id,
-            'kind' => $kind,
-            'version' => (int) Assessment::query()->where('program_id', $program->id)->where('kind', $kind)->max('version') + 1,
-            'title' => $kind === AssessmentKind::Skills ? "{$program->code} skills assessment" : $template['title'],
-            'instructions' => $kind === AssessmentKind::Skills
-                ? 'Choose the best answer for each question. Your level in each skill comes from your score.'
-                : $template['instructions'],
-            'time_limit_minutes' => $kind === AssessmentKind::Skills ? (DemoAssessmentBank::TIME_LIMITS[$program->code] ?? null) : null,
-            'status' => AssessmentStatus::Published,
-            'published_at' => self::TESTS_PUBLISHED_AT,
-            'created_by' => $coordinators[$program->id] ?? null,
-        ] + config('gias.assessments.bands'));
-        $fill($test);
-
-        return $test;
-    }
-
-    /**
-     * Demo partners: the programs they accept, needed skills per program, preferred traits.
+     * Demo partners: the programs they accept and the skills needed per program.
      */
     private function partnerProfiles(Collection $programs): void
     {
@@ -278,20 +253,15 @@ class DemoSeeder extends Seeder
                     ]);
                 }
             }
-
-            $partner->traitPreferences()->delete();
-            foreach ($profile['traits'] as $trait) {
-                $partner->traitPreferences()->create(['trait' => $trait]);
-            }
         }
     }
 
     /**
      * Rebuilds the demo students' attempts (their skill levels come only from these):
-     * ready (both submitted, varied answers), skills only, one in progress, the rest none.
+     * submitted (varied answers), one in progress, the rest not started.
      *
      * @param  list<Student>  $students
-     * @param  array<int, array{skills: Assessment, personality: Assessment}>  $tests
+     * @param  array<int, Assessment>  $tests  program id => published skills test
      */
     private function studentAttempts(array $students, array $tests): void
     {
@@ -299,27 +269,21 @@ class DemoSeeder extends Seeder
         $scoring = app(AttemptService::class);
 
         foreach ($students as $i => $student) {
-            $programTests = $tests[$student->user->program_id];
-            $day = CarbonImmutable::parse('2026-08-10 09:00:00')->addDays($i % 14);
+            $test = $tests[$student->user->program_id];
 
-            if ($i < self::READY_UNTIL || in_array($i, self::SKILLS_ONLY, true)) {
-                $this->demoAttempt($scoring, $student, $programTests['skills'], $day, $i);
-            }
-            if ($i < self::READY_UNTIL) {
-                $this->demoAttempt($scoring, $student, $programTests['personality'], $day->addDay(), $i);
-            }
-            if ($i === self::IN_PROGRESS) {
-                $this->demoAttempt($scoring, $student, $programTests['skills'], CarbonImmutable::now()->subMinutes(10), $i, finish: false);
+            if ($i < self::SUBMITTED_UNTIL) {
+                $this->demoAttempt($scoring, $student, $test, CarbonImmutable::parse('2026-08-10 09:00:00')->addDays($i % 14));
+            } elseif ($i === self::IN_PROGRESS) {
+                $this->demoAttempt($scoring, $student, $test, CarbonImmutable::now()->subMinutes(10), finish: false);
             }
         }
     }
 
     /**
-     * One attempt with deterministic, student-specific answers. Skills: each skill gets an
-     * "ability" (25–95 % chance per question), so levels vary. Personality: each trait gets a
-     * tendency on the 1–5 scale, answered consistently (reverse-keyed items flipped).
+     * One attempt with deterministic, student-specific answers: each skill gets an "ability"
+     * (25–95 % chance per question), so levels vary.
      */
-    private function demoAttempt(AttemptService $scoring, Student $student, Assessment $test, CarbonImmutable $at, int $i, bool $finish = true): void
+    private function demoAttempt(AttemptService $scoring, Student $student, Assessment $test, CarbonImmutable $at, bool $finish = true): void
     {
         $items = $test->items()->with('options')->get();
         $order = $items->pluck('id')->all();
@@ -329,54 +293,39 @@ class DemoSeeder extends Seeder
         }
         $optionOrder = [];
         foreach ($items as $item) {
-            if ($item->options->isNotEmpty()) {
-                $ids = $item->options->pluck('id')->all();
-                for ($k = count($ids) - 1; $k > 0; $k--) {
-                    $j = mt_rand(0, $k);
-                    [$ids[$k], $ids[$j]] = [$ids[$j], $ids[$k]];
-                }
-                $optionOrder[(string) $item->id] = $ids;
+            $ids = $item->options->pluck('id')->all();
+            for ($k = count($ids) - 1; $k > 0; $k--) {
+                $j = mt_rand(0, $k);
+                [$ids[$k], $ids[$j]] = [$ids[$j], $ids[$k]];
             }
+            $optionOrder[(string) $item->id] = $ids;
         }
 
         $attempt = AssessmentAttempt::create([
             'assessment_id' => $test->id,
             'student_id' => $student->id,
             'program_id' => $test->program_id,
-            'kind' => $test->kind,
             'status' => AttemptStatus::InProgress,
             'started_at' => $at,
             'expires_at' => $test->time_limit_minutes ? $at->addMinutes($test->time_limit_minutes) : null,
-            'consent_at' => $test->kind === AssessmentKind::Personality ? $at : null,
             'item_order' => $order,
             'option_order' => (object) $optionOrder,
         ]);
 
         $answers = [];
         $ability = [];
-        $tendency = [];
         foreach ($items as $n => $item) {
             if (! $finish && $n >= intdiv($items->count(), 2)) {
                 break; // in progress: about half answered so far
             }
-            if ($test->kind === AssessmentKind::Skills) {
-                $ability[$item->skill_id] ??= mt_rand(25, 95);
-                $right = mt_rand(1, 100) <= $ability[$item->skill_id];
-                $option = $right
-                    ? $item->options->firstWhere('is_correct', true)
-                    : $item->options->where('is_correct', false)->values()->get(mt_rand(0, 2));
-                $answers[] = [
-                    'assessment_attempt_id' => $attempt->id, 'assessment_item_id' => $item->id,
-                    'assessment_option_id' => $option->id, 'likert' => null, 'answered_at' => $at,
-                ];
-            } else {
-                $tendency[$item->trait->value] ??= mt_rand(1, 5);
-                $score = max(1, min(5, $tendency[$item->trait->value] + mt_rand(-1, 1)));
-                $answers[] = [
-                    'assessment_attempt_id' => $attempt->id, 'assessment_item_id' => $item->id, 'assessment_option_id' => null,
-                    'likert' => $item->reverse_keyed ? 6 - $score : $score, 'answered_at' => $at,
-                ];
-            }
+            $ability[$item->skill_id] ??= mt_rand(25, 95);
+            $option = mt_rand(1, 100) <= $ability[$item->skill_id]
+                ? $item->options->firstWhere('is_correct', true)
+                : $item->options->where('is_correct', false)->values()->get(mt_rand(0, 2));
+            $answers[] = [
+                'assessment_attempt_id' => $attempt->id, 'assessment_item_id' => $item->id,
+                'assessment_option_id' => $option->id, 'answered_at' => $at,
+            ];
         }
         DB::table('assessment_answers')->insert($answers);
 

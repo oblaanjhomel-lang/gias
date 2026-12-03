@@ -1,5 +1,4 @@
 import http from '@/lib/http'
-import type { Trait } from '@/types/assessments'
 import type {
   Importance,
   PartnerProgram,
@@ -64,16 +63,4 @@ export async function savePartnerSkills(
     skills,
   })
   return { selected: data.data, available: data.meta.available }
-}
-
-export async function getTraitPreferences(): Promise<Trait[]> {
-  const { data } = await http.get<{ data: { traits: Trait[] } }>('/api/partner/trait-preferences')
-  return data.data.traits
-}
-
-export async function saveTraitPreferences(traits: Trait[]): Promise<Trait[]> {
-  const { data } = await http.put<{ data: { traits: Trait[] } }>('/api/partner/trait-preferences', {
-    traits,
-  })
-  return data.data.traits
 }

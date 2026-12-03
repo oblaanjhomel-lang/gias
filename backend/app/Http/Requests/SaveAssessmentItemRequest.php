@@ -2,8 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\AssessmentKind;
-use App\Enums\PersonalityTrait;
 use App\Models\Assessment;
 use App\Models\AssessmentItem;
 use Illuminate\Foundation\Http\FormRequest;
@@ -11,9 +9,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Add or edit a question.
- *  skills:      {prompt, skill_id (this program's), options: [{label, is_correct}] × 2–6, exactly one correct}
- *  personality: {prompt, trait, reverse_keyed}
+ * Add or edit a question: {prompt, skill_id (this program's), options: [{label, is_correct}]
+ * × 2–6, exactly one correct}.
  */
 class SaveAssessmentItemRequest extends FormRequest
 {
@@ -34,21 +31,11 @@ class SaveAssessmentItemRequest extends FormRequest
      */
     public function rules(): array
     {
-        $assessment = $this->assessment();
-
-        if ($assessment->kind === AssessmentKind::Personality) {
-            return [
-                'prompt' => ['required', 'string', 'max:1000'],
-                'trait' => ['required', Rule::in(PersonalityTrait::values())],
-                'reverse_keyed' => ['sometimes', 'boolean'],
-            ];
-        }
-
         return [
             'prompt' => ['required', 'string', 'max:2000'],
             'skill_id' => [
                 'required', 'integer',
-                Rule::exists('skills', 'id')->where('program_id', $assessment->program_id),
+                Rule::exists('skills', 'id')->where('program_id', $this->assessment()->program_id),
             ],
             'options' => ['required', 'array', 'min:2', 'max:6'],
             'options.*.label' => ['required', 'string', 'max:500'],
@@ -62,7 +49,7 @@ class SaveAssessmentItemRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
-            if ($this->assessment()->kind !== AssessmentKind::Skills || $validator->errors()->has('options')) {
+            if ($validator->errors()->has('options')) {
                 return;
             }
             $correct = collect($this->input('options', []))->filter(fn ($o) => filter_var($o['is_correct'] ?? false, FILTER_VALIDATE_BOOLEAN))->count();

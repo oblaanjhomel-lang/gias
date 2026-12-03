@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AttemptStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -10,12 +9,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A student's single attempt at one assessment version. item_order / option_order hold the
- * student's shuffled order; results hold the per-skill levels or the trait profile.
+ * A student's single (non-voided) attempt at their program's skills assessment. item_order /
+ * option_order hold the student's shuffled order; results hold the per-skill levels.
  */
 #[Fillable([
-    'assessment_id', 'student_id', 'program_id', 'kind', 'status', 'started_at', 'expires_at',
-    'submitted_at', 'auto_submitted', 'consent_at', 'item_order', 'option_order', 'score_percent',
+    'assessment_id', 'student_id', 'program_id', 'status', 'started_at', 'expires_at',
+    'submitted_at', 'auto_submitted', 'item_order', 'option_order', 'score_percent',
     'results', 'voided_by', 'voided_at', 'void_reason',
 ])]
 class AssessmentAttempt extends Model
@@ -31,12 +30,10 @@ class AssessmentAttempt extends Model
     protected function casts(): array
     {
         return [
-            'kind' => AssessmentKind::class,
             'status' => AttemptStatus::class,
             'started_at' => 'datetime',
             'expires_at' => 'datetime',
             'submitted_at' => 'datetime',
-            'consent_at' => 'datetime',
             'voided_at' => 'datetime',
             'auto_submitted' => 'boolean',
             'item_order' => 'array',

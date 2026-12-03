@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AssessmentStatus;
 use App\Enums\AttemptStatus;
 use App\Models\Assessment;
@@ -33,7 +32,7 @@ class StudentAssistantTools extends AssistantToolset
             self::tool('get_my_weekly_reports', 'The student\'s own weekly reports (newest first): week, period, hours, status and any return note. Optionally only one status.', [
                 'status' => self::enum(['draft', 'submitted', 'signed', 'returned'], 'Only reports with this status.'),
             ]),
-            self::tool('get_my_assessments', 'The student\'s own skills assessment and personality questionnaire: whether each is available and taken, their skill levels, and their own personality profile.'),
+            self::tool('get_my_assessments', 'The student\'s own skills assessment: whether it is available and submitted, the overall score, and their skill levels.'),
             self::tool('get_my_evaluations', 'The student\'s own REVIEWED evaluations (midterm / final ratings), as shown on their evaluation page.'),
         ];
     }
@@ -122,30 +121,22 @@ class StudentAssistantTools extends AssistantToolset
     {
         $student = $user->student()->firstOrFail();
         $status = $this->assessmentStatus->forStudent($student);
-        $published = Assessment::query()
-            ->where('program_id', $user->program_id)
-            ->where('status', AssessmentStatus::Published)
-            ->pluck('kind')
-            ->map(fn (AssessmentKind $k) => $k->value)
-            ->all();
-        $personality = AssessmentAttempt::query()
+        $score = AssessmentAttempt::query()
             ->where('student_id', $student->id)
-            ->where('kind', AssessmentKind::Personality)
             ->where('status', AttemptStatus::Submitted)
-            ->value('results');
+            ->value('score_percent');
 
         return [
-            'skills_assessment' => ['available' => in_array('skills', $published, true), 'status' => $status['skills']],
-            'personality_questionnaire' => ['available' => in_array('personality', $published, true), 'status' => $status['personality']],
+            'skills_assessment' => [
+                'available' => Assessment::query()->where('program_id', $user->program_id)->where('status', AssessmentStatus::Published)->exists(),
+                'status' => $status['status'],
+                'overall_percent' => $score === null ? null : (float) $score,
+            ],
             'ready_for_placement' => $status['ready'],
             'my_skill_levels' => array_map(
                 fn (array $s) => ['skill' => $s['name'], 'level' => AttemptService::LEVEL_LABELS[$s['level']] ?? $s['level']],
                 $this->skills->studentSkills($user),
             ),
-            'my_personality_profile' => is_array($personality) ? array_map(
-                fn (array $t) => ['trait' => $t['trait'], 'band' => $t['band'] ?? null, 'percent' => $t['percent'] ?? null],
-                $personality,
-            ) : null,
             'link' => '/student/assessments',
         ];
     }

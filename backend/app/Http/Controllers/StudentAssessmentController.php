@@ -2,9 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\AssessmentKind;
 use App\Http\Requests\SaveAnswerRequest;
-use App\Http\Requests\StartAttemptRequest;
 use App\Http\Resources\StudentAssessmentResultsResource;
 use App\Http\Resources\StudentAttemptResource;
 use App\Models\AssessmentAttempt;
@@ -13,8 +11,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The signed-in student's tests. Responses go through StudentAttemptResource, which never
- * carries correct answers.
+ * The signed-in student's skills assessment. Responses go through StudentAttemptResource, which
+ * never carries correct answers.
  */
 class StudentAssessmentController extends Controller
 {
@@ -25,13 +23,9 @@ class StudentAssessmentController extends Controller
         return new StudentAttemptResource($this->attempts->overview($request->user()));
     }
 
-    public function start(StartAttemptRequest $request, string $kind): JsonResponse
+    public function start(Request $request): JsonResponse
     {
-        return (new StudentAttemptResource($this->attempts->start(
-            $request->user(),
-            AssessmentKind::from($kind),
-            (bool) $request->validated('consent', false),
-        )))->response()->setStatusCode(201);
+        return (new StudentAttemptResource($this->attempts->start($request->user())))->response()->setStatusCode(201);
     }
 
     public function show(Request $request, AssessmentAttempt $attempt): StudentAttemptResource
@@ -45,8 +39,7 @@ class StudentAssessmentController extends Controller
             $request->user(),
             $attempt,
             (int) $request->validated('item_id'),
-            $request->validated('option_id') !== null ? (int) $request->validated('option_id') : null,
-            $request->validated('likert') !== null ? (int) $request->validated('likert') : null,
+            (int) $request->validated('option_id'),
         ));
     }
 

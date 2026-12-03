@@ -18,7 +18,7 @@ class SendAssessmentAttemptResetNotification
 
         $this->send(
             [$attempt->student->user],
-            new AssessmentAttemptResetNotice($attempt->kind->value, (string) $attempt->void_reason, $attempt->id),
+            new AssessmentAttemptResetNotice((string) $attempt->void_reason, $attempt->id),
         );
     }
 }

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AttemptStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
@@ -23,8 +22,8 @@ class AttemptReviewService
     public function __construct(private readonly ProgramAccessService $access) {}
 
     /**
-     * One row per active student of the program: their current attempt of this kind (any
-     * version), or "not started".
+     * One row per active student of the program: their current attempt (any version), or
+     * "not started".
      *
      * @return list<array<string, mixed>>
      */
@@ -44,7 +43,6 @@ class AttemptReviewService
         // The live (non-voided) attempt if any, else the latest voided one.
         $attempts = AssessmentAttempt::query()
             ->whereIn('student_id', $students->modelKeys())
-            ->where('kind', $assessment->kind)
             ->with('assessment:id,version')
             ->orderByRaw("case when status = 'voided' then 1 else 0 end")
             ->orderByDesc('id')
@@ -99,27 +97,20 @@ class AttemptReviewService
                 'number' => $n + 1,
                 'prompt' => $item->prompt,
                 'skill' => $item->skill?->name,
-                'trait' => $item->trait?->value,
-                'reverse_keyed' => $item->reverse_keyed,
                 'options' => $item->options->map(fn ($o) => ['id' => $o->id, 'label' => $o->label, 'is_correct' => $o->is_correct])->all(),
                 'chosen_option_id' => $answer?->assessment_option_id,
-                'likert' => $answer?->likert,
-                'is_correct' => $attempt->kind === AssessmentKind::Skills
-                    ? ($answer !== null && $correct !== null && $answer->assessment_option_id === $correct->id)
-                    : null,
+                'is_correct' => $answer !== null && $correct !== null && $answer->assessment_option_id === $correct->id,
             ];
         }
 
         return [
             'id' => $attempt->id,
-            'kind' => $attempt->kind->value,
             'status' => $attempt->status->value,
             'version' => $attempt->assessment->version,
             'student' => ['id' => $attempt->student->user_id, 'name' => $attempt->student->user->name],
             'started_at' => $attempt->started_at?->toIso8601String(),
             'submitted_at' => $attempt->submitted_at?->toIso8601String(),
             'auto_submitted' => $attempt->auto_submitted,
-            'consent_at' => $attempt->consent_at?->toIso8601String(),
             'score_percent' => $attempt->score_percent,
             'results' => $attempt->results,
             'voided' => $attempt->status === AttemptStatus::Voided ? [
@@ -158,7 +149,6 @@ class AttemptReviewService
         Log::info('Assessment attempt reset', [
             'attempt_id' => $attempt->id,
             'student_id' => $attempt->student_id,
-            'kind' => $attempt->kind->value,
             'by_user_id' => $actor->id,
             'reason' => $reason,
         ]);

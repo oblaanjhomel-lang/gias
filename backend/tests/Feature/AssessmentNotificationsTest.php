@@ -36,7 +36,7 @@ class AssessmentNotificationsTest extends TestCase
         $otherProgram = $this->student($this->bsab, self::TAGUM, name: 'Other Program', ready: false);
 
         $v1 = $this->skillsTest($this->bsit, ['web' => 10]);
-        $this->actingAs($started->user, 'web')->postJson('/api/student/assessments/skills/start')->assertCreated();
+        $this->actingAs($started->user, 'web')->postJson('/api/student/assessment/start')->assertCreated();
         $v1->update(['status' => AssessmentStatus::Archived]);
         $draft = $this->skillsTest($this->bsit, ['web' => 10], status: AssessmentStatus::Draft);
 
@@ -52,7 +52,7 @@ class AssessmentNotificationsTest extends TestCase
     {
         $this->skillsTest($this->bsit, ['web' => 2]);
         $student = $this->student($this->bsit, self::TAGUM, ready: false);
-        $attemptId = $this->actingAs($student->user, 'web')->postJson('/api/student/assessments/skills/start')->json('data.attempt.id');
+        $attemptId = $this->actingAs($student->user, 'web')->postJson('/api/student/assessment/start')->json('data.attempt.id');
 
         $this->app['auth']->forgetGuards();
         $this->actingAs($this->coordinator, 'web')->postJson("/api/assessment-attempts/{$attemptId}/reset", ['reason' => 'Wrong test version given'])->assertOk();
@@ -64,19 +64,20 @@ class AssessmentNotificationsTest extends TestCase
     public function test_the_weekly_reminder_goes_to_students_without_a_submitted_attempt_once_per_week(): void
     {
         $this->skillsTest($this->bsit, ['web' => 2]);
-        $this->personalityTest($this->bsit);
         $none = $this->student($this->bsit, self::TAGUM, name: 'Not Started', ready: false);
         $inProgress = $this->student($this->bsit, self::TAGUM, name: 'In Progress', ready: false);
-        $this->actingAs($inProgress->user, 'web')->postJson('/api/student/assessments/skills/start')->assertCreated();
+        $submitted = $this->student($this->bsit, self::TAGUM, name: 'Submitted'); // ready
+        $this->actingAs($inProgress->user, 'web')->postJson('/api/student/assessment/start')->assertCreated();
 
-        $this->assertSame(4, app(ReminderService::class)->run()['assessment_reminders']); // 2 students × 2 tests
-        Notification::assertSentToTimes($none->user, AssessmentReminder::class, 2);
-        Notification::assertSentTo($inProgress->user, AssessmentReminder::class, fn ($n) => $n->meta['kind'] === 'skills');
+        $this->assertSame(2, app(ReminderService::class)->run()['assessment_reminders']);
+        Notification::assertSentToTimes($none->user, AssessmentReminder::class, 1);
+        Notification::assertSentTo($inProgress->user, AssessmentReminder::class, fn ($n) => $n->actionPath === '/student/assessments' && $n->category === 'deadline');
+        Notification::assertNotSentTo($submitted->user, AssessmentReminder::class);
 
-        $this->travel(2)->days(); // same ISO week: deduped
+        $this->travel(2)->days(); // same ISO week: deduped per student
         $this->assertSame(0, app(ReminderService::class)->run()['assessment_reminders']);
 
         $this->travel(6)->days(); // next week
-        $this->assertSame(4, app(ReminderService::class)->run()['assessment_reminders']);
+        $this->assertSame(2, app(ReminderService::class)->run()['assessment_reminders']);
     }
 }

@@ -47,9 +47,8 @@ Evaluations has a CSV export; Analytics has deployment, partner, program and alg
 ## Rules in plain words
 
 - **Coordinators are created by Admins only.** Partners and students register themselves; Admins approve partners, coordinators approve their program's students.
-- **One assessment attempt** per student per instrument; Admins and coordinators can reset it with a reason.
-- **Both assessments before placement.** Students who haven't submitted both can't be recommended or placed.
-- **Personality is informational.** It never affects recommendations or scores.
+- **One assessment attempt** per student; Admins and coordinators can reset it with a reason.
+- **Skills assessment before placement.** Students who haven't submitted it can't be recommended or placed.
 - **Only countersigned hours count** toward required hours (default 486 per program).
 - **Final rating** = 70% partner average + 30% coordinator rating.
 - **Closing** happens automatically when a deployment is completed, signed hours meet the requirement, no report awaits a signature, and the final evaluation is reviewed. The partner then loses access; Admins, the coordinator and the student keep it.

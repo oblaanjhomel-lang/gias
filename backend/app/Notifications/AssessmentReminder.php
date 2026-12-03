@@ -3,21 +3,19 @@
 namespace App\Notifications;
 
 /**
- * Weekly, to a student who hasn't submitted a published test of their program.
+ * Weekly, to a student who hasn't submitted their program's published skills assessment.
  */
 class AssessmentReminder extends GiasNotification
 {
-    public function __construct(string $kind)
+    public function __construct()
     {
-        $what = $kind === 'skills' ? 'skills assessment' : 'personality questionnaire';
-
         parent::__construct(
             category: 'deadline',
-            message: "You haven’t submitted your {$what} yet. You need both assessments to be considered for placement.",
+            message: 'You haven’t submitted your skills assessment yet. You need it to be considered for placement.',
             actionPath: '/student/assessments',
-            actionLabel: 'Open assessments',
-            meta: ['kind' => $kind],
-            subject: "GIAS reminder: your {$what}",
+            actionLabel: 'Open assessment',
+            meta: [],
+            subject: 'GIAS reminder: your skills assessment',
         );
     }
 }

@@ -164,8 +164,7 @@ class DashboardService
                 'overdue_interns' => $overdue,
                 'unplaced_students' => $unplaced,
                 'evaluations_to_review' => $toReview,
-                'publish_skills_test' => ! $assessments['skills_published'],
-                'publish_personality_test' => ! $assessments['personality_published'],
+                'publish_skills_test' => ! $assessments['published'],
             ],
         ];
     }

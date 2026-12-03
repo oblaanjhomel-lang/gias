@@ -38,34 +38,28 @@ class AssessmentBuilderTest extends TestCase
         ];
     }
 
-    public function test_a_personality_draft_is_prefilled_from_the_template(): void
+    public function test_the_first_draft_is_empty_and_only_one_draft_is_open_at_a_time(): void
     {
         $this->actingAs($this->coordinator, 'web');
 
-        $data = $this->postJson('/api/assessments', ['kind' => 'personality'])
+        $this->postJson('/api/assessments')
             ->assertCreated()
             ->assertJsonPath('data.status', 'draft')
             ->assertJsonPath('data.version', 1)
             ->assertJsonPath('data.locked', false)
-            ->json('data');
-
-        $this->assertCount(20, $data['items']);
-        $perTrait = collect($data['items'])->countBy('trait')->all();
-        ksort($perTrait);
-        $this->assertSame(['agreeableness' => 4, 'conscientiousness' => 4, 'emotional_stability' => 4, 'extraversion' => 4, 'openness' => 4], $perTrait);
-        $this->assertSame('Am the life of the party.', $data['items'][0]['prompt']);
-        $this->assertTrue(collect($data['items'])->firstWhere('prompt', 'Have frequent mood swings.')['reverse_keyed']);
+            ->assertJsonPath('data.beginner_min', 40)
+            ->assertJsonPath('data.intermediate_min', 60)
+            ->assertJsonPath('data.advanced_min', 80)
+            ->assertJsonCount(0, 'data.items');
 
         // A second draft while one is open → 409.
-        $this->postJson('/api/assessments', ['kind' => 'personality'])->assertStatus(409);
-
-        $this->postJson('/api/assessments', ['kind' => 'skills'])->assertCreated()->assertJsonCount(0, 'data.items');
+        $this->postJson('/api/assessments')->assertStatus(409);
     }
 
     public function test_the_publish_checklist_lists_every_failure(): void
     {
         $this->actingAs($this->coordinator, 'web');
-        $id = $this->postJson('/api/assessments', ['kind' => 'skills'])->json('data.id');
+        $id = $this->postJson('/api/assessments')->json('data.id');
 
         // One web question only: too few questions, data has none, web has only 1.
         $this->postJson("/api/assessments/{$id}/items", $this->question('web'))->assertOk();
@@ -89,12 +83,20 @@ class AssessmentBuilderTest extends TestCase
         $this->skill('data')->update(['is_active' => false]);
         $checks = collect($this->getJson("/api/assessments/{$id}/publish-check")->json('data.checks'))->keyBy('key');
         $this->assertFalse($checks['item_skills']['passed']);
+        $this->skill('data')->update(['is_active' => true]);
+
+        // Bands that don't increase (only possible outside the settings form) fail too.
+        Assessment::whereKey($id)->update(['intermediate_min' => 85]);
+        $checks = collect($this->getJson("/api/assessments/{$id}/publish-check")->json('data.checks'))->keyBy('key');
+        $this->assertFalse($checks['bands']['passed']);
+        $this->assertSame('now 40 / 85 / 80', $checks['bands']['detail']);
+        $this->assertSame(['min_items', 'options', 'item_skills', 'skill_coverage', 'bands'], $checks->keys()->all());
     }
 
     public function test_question_validation(): void
     {
         $this->actingAs($this->coordinator, 'web');
-        $id = $this->postJson('/api/assessments', ['kind' => 'skills'])->json('data.id');
+        $id = $this->postJson('/api/assessments')->json('data.id');
 
         $twoCorrect = $this->question('web');
         $twoCorrect['options'][1]['is_correct'] = true;
@@ -106,9 +108,6 @@ class AssessmentBuilderTest extends TestCase
         $this->postJson("/api/assessments/{$id}/items", ['skill_id' => $otherProgram->id] + $this->question('web'))
             ->assertUnprocessable()->assertJsonValidationErrors('skill_id');
 
-        $personality = $this->postJson('/api/assessments', ['kind' => 'personality'])->json('data.id');
-        $this->postJson("/api/assessments/{$personality}/items", ['prompt' => 'Am bold.', 'trait' => 'neuroticism'])
-            ->assertUnprocessable()->assertJsonValidationErrors('trait');
         $this->putJson("/api/assessments/{$id}", ['beginner_min' => 60, 'intermediate_min' => 60])
             ->assertUnprocessable()->assertJsonValidationErrors('intermediate_min');
         $this->putJson("/api/assessments/{$id}", ['time_limit_minutes' => 4])->assertUnprocessable()->assertJsonValidationErrors('time_limit_minutes');
@@ -148,11 +147,11 @@ class AssessmentBuilderTest extends TestCase
         $this->postJson("/api/assessments/{$v2['id']}/publish")->assertOk();
 
         $this->assertSame(AssessmentStatus::Archived, $v1->fresh()->status);
-        $this->assertSame(1, Assessment::where('program_id', $this->bsit->id)->where('kind', 'skills')->where('status', 'published')->count());
-        $this->getJson('/api/assessments?kind=skills')->assertOk()->assertJsonPath('data.0.version', 2)->assertJsonPath('data.1.status', 'archived');
+        $this->assertSame(1, Assessment::where('program_id', $this->bsit->id)->where('status', 'published')->count());
+        $this->getJson('/api/assessments')->assertOk()->assertJsonPath('data.0.version', 2)->assertJsonPath('data.1.status', 'archived');
 
         // POST /assessments with a published version → a clone too.
-        $this->postJson('/api/assessments', ['kind' => 'skills'])->assertCreated()->assertJsonPath('data.version', 3)->assertJsonCount(10, 'data.items');
+        $this->postJson('/api/assessments')->assertCreated()->assertJsonPath('data.version', 3)->assertJsonCount(10, 'data.items');
     }
 
     public function test_coordinators_cannot_build_another_programs_tests(): void
@@ -163,13 +162,13 @@ class AssessmentBuilderTest extends TestCase
         $this->getJson("/api/assessments/{$other->id}")->assertForbidden();
         $this->putJson("/api/assessments/{$other->id}", ['title' => 'Mine'])->assertForbidden();
         $this->postJson("/api/assessments/{$other->id}/publish")->assertForbidden();
-        $this->postJson('/api/assessments', ['kind' => 'skills', 'program_id' => $this->bsab->id])->assertForbidden();
+        $this->postJson('/api/assessments', ['program_id' => $this->bsab->id])->assertForbidden();
         $this->getJson("/api/programs/{$this->bsab->id}/assessment-status")->assertForbidden();
         $this->getJson("/api/programs/{$this->bsit->id}/assessment-status")->assertOk()
-            ->assertJsonPath('data', ['program_id' => $this->bsit->id, 'skills_published' => false, 'personality_published' => false, 'students_not_ready' => 0]);
+            ->assertJsonPath('data', ['program_id' => $this->bsit->id, 'published' => false, 'students_not_ready' => 0]);
 
         $this->app['auth']->forgetGuards();
         $this->actingAs($this->admin, 'web')->getJson("/api/assessments/{$other->id}")->assertOk();
-        $this->postJson('/api/assessments', ['kind' => 'skills'])->assertUnprocessable()->assertJsonValidationErrors('program_id');
+        $this->postJson('/api/assessments')->assertUnprocessable()->assertJsonValidationErrors('program_id');
     }
 }

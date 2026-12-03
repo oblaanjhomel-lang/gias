@@ -451,8 +451,7 @@ final class DemoAssessmentBank
     ];
 
     /**
-     * Each demo partner: accepted program code → [skill name => importance (2 required, 1 preferred)],
-     * plus 1–3 preferred traits (informational only).
+     * Each demo partner: accepted program code → [skill name => importance (2 required, 1 preferred)].
      */
     public const PARTNERS = [
         'Davao Agri-Ventures Packing Plant' => [
@@ -461,7 +460,6 @@ final class DemoAssessmentBank
                 'BSAF' => ['Crop production' => 2, 'Farm records' => 1],
                 'BSENTREP' => ['Inventory management' => 1, 'Bookkeeping' => 1],
             ],
-            'traits' => ['conscientiousness', 'agreeableness'],
         ],
         'Tagum City IT Solutions Hub' => [
             'programs' => [
@@ -469,7 +467,6 @@ final class DemoAssessmentBank
                 'BSIS' => ['Database & SQL' => 2, 'Data analysis' => 2, 'Web development (PHP/Laravel)' => 1],
                 'BACOMM' => ['Social media management' => 2, 'Graphic design' => 1],
             ],
-            'traits' => ['openness', 'conscientiousness', 'extraversion'],
         ],
         'Northern Davao Water District' => [
             'programs' => [
@@ -477,7 +474,6 @@ final class DemoAssessmentBank
                 'BSMB' => ['Water quality testing' => 2, 'Field sampling' => 1],
                 'BPA' => ['Records management' => 2, 'Public service delivery' => 1],
             ],
-            'traits' => ['conscientiousness'],
         ],
         'Provincial Planning & Development Office' => [
             'programs' => [
@@ -486,21 +482,18 @@ final class DemoAssessmentBank
                 'BPA' => ['Policy writing' => 2, 'Budgeting & finance' => 1],
                 'BPASPA' => ['Policy writing' => 1, 'Records management' => 1],
             ],
-            'traits' => ['conscientiousness', 'openness'],
         ],
         'Samal Island Resort & Hospitality Group' => [
             'programs' => [
                 'BSTM' => ['Front office operations' => 2, 'Customer service' => 2, 'Food & beverage service' => 1, 'Event management' => 1],
                 'BSENTREP' => ['Customer relations' => 1, 'Sales & selling' => 1],
             ],
-            'traits' => ['extraversion', 'agreeableness'],
         ],
         'Mindanao Food Processing Corp.' => [
             'programs' => [
                 'BSFT' => ['HACCP' => 2, 'Laboratory analysis' => 2, 'Quality assurance' => 1],
                 'BSENTREPSPA' => ['Inventory management' => 1],
             ],
-            'traits' => ['conscientiousness'],
         ],
         'Carmen Municipal Agriculture Office' => [
             'programs' => [
@@ -508,7 +501,6 @@ final class DemoAssessmentBank
                 'BSFAS' => ['Aquaculture practices' => 2, 'Fisheries data recording' => 1],
                 'BPA' => ['Public service delivery' => 1],
             ],
-            'traits' => ['agreeableness', 'conscientiousness'],
         ],
         'Sto. Tomas Cooperative Bank' => [
             'programs' => [
@@ -516,7 +508,6 @@ final class DemoAssessmentBank
                 'BSIS' => ['Database & SQL' => 2, 'Cybersecurity basics' => 2],
                 'BPASPA' => ['Office administration' => 1],
             ],
-            'traits' => ['conscientiousness', 'emotional_stability'],
         ],
         'Davao City Digital Services Inc.' => [
             'programs' => [
@@ -525,14 +516,12 @@ final class DemoAssessmentBank
                 'BACOMM' => ['Social media management' => 2, 'Video production' => 1],
                 'BSENTREP' => ['Digital marketing' => 2],
             ],
-            'traits' => ['openness', 'extraversion'],
         ],
         'Southern Mindanao Medical Center' => [
             'programs' => [
                 'BSIT' => ['Database & SQL' => 2, 'Technical support' => 2, 'Networking' => 1],
                 'BSSW' => ['Case management' => 2, 'Interviewing & counseling' => 2],
             ],
-            'traits' => ['agreeableness', 'emotional_stability', 'conscientiousness'],
         ],
         'Kapalong Agri-Tech Cooperative' => [
             'programs' => [
@@ -540,7 +529,6 @@ final class DemoAssessmentBank
                 'BSENTREPSPA' => ['Bookkeeping' => 2],
                 'BTLED' => ['Technology & livelihood skills' => 2],
             ],
-            'traits' => ['conscientiousness'],
         ],
         'Nabunturan Rural Development Office' => [
             'programs' => [
@@ -548,14 +536,12 @@ final class DemoAssessmentBank
                 'BSSW' => ['Community organizing' => 2],
                 'BPA' => ['Local governance' => 2],
             ],
-            'traits' => ['agreeableness', 'extraversion'],
         ],
         'Mati Coastal Resource Center' => [
             'programs' => [
                 'BSMB' => ['Coastal resource management' => 2, 'Marine species identification' => 2, 'Field sampling' => 1],
                 'BSFAS' => ['Fisheries data recording' => 2, 'Aquaculture practices' => 1],
             ],
-            'traits' => ['openness', 'conscientiousness'],
         ],
         'Mabini Mining Community Relations Office' => [
             'programs' => [
@@ -563,14 +549,12 @@ final class DemoAssessmentBank
                 'BSSW' => ['Community organizing' => 2, 'Group work' => 1],
                 'BSDRM' => ['Risk assessment' => 1],
             ],
-            'traits' => ['extraversion', 'agreeableness'],
         ],
         'B.E. Dujali LGU MIS Division' => [
             'programs' => [
                 'BSIT' => ['Networking' => 2, 'Hardware troubleshooting' => 2, 'Technical support' => 2, 'Database & SQL' => 1],
                 'BPA' => ['Records management' => 1, 'Office administration' => 1],
             ],
-            'traits' => ['conscientiousness'],
         ],
         'Asuncion Integrated Farm School' => [
             'programs' => [
@@ -580,15 +564,12 @@ final class DemoAssessmentBank
                 'BTLED' => ['Technology & livelihood skills' => 2, 'Classroom management' => 1],
                 'BPED' => ['Sports & fitness instruction' => 2, 'Classroom management' => 1],
             ],
-            'traits' => ['agreeableness', 'extraversion'],
         ],
         'Digos Valley Food Corp.' => [
             'programs' => ['BSFT' => ['Food safety & sanitation' => 2, 'HACCP' => 1]],
-            'traits' => ['conscientiousness'],
         ],
         'Malita Agro-Industrial Estate' => [
             'programs' => ['BSAF' => ['Crop production' => 2, 'Soil management' => 1]],
-            'traits' => ['conscientiousness'],
         ],
         'Pantukan Coastal Enterprises' => [
             'programs' => [
@@ -596,7 +577,6 @@ final class DemoAssessmentBank
                 'BSTM' => ['Customer service' => 1],
                 'BSCRIM' => ['Report writing' => 1, 'Law enforcement procedures' => 1],
             ],
-            'traits' => ['emotional_stability'],
         ],
     ];
 

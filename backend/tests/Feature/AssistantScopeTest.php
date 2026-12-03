@@ -130,7 +130,8 @@ class AssistantScopeTest extends TestCase
         $own = $this->data($this->callTool($this->coordinator, 'get_student_summary', ['student_number' => $this->active->student_number]));
         $this->assertSame('Ana Active', $own['name']);
         $this->assertSame('Host Co', $own['deployment']['partner']);
-        $this->assertSame('average', $own['personality_informational_only'][0]['band']);
+        $this->assertSame('submitted', $own['skills_assessment']['status']);
+        $this->assertSame([['skill' => 'Web development (PHP/Laravel)', 'level' => 'Advanced']], $own['skill_levels']);
 
         $search = $this->data($this->callTool($this->coordinator, 'search_my_students', ['query' => 'Sam']));
         $this->assertSame(0, $search['total']);
@@ -180,7 +181,7 @@ class AssistantScopeTest extends TestCase
         $this->assertSame(40.0, $hours['weeks']['rows'][0]['hours']);
     }
 
-    public function test_partner_tools_never_return_personality_or_assessment_data_or_other_students(): void
+    public function test_partner_tools_never_return_assessment_data_or_other_students(): void
     {
         $outputs = [];
         foreach ([
@@ -193,7 +194,7 @@ class AssistantScopeTest extends TestCase
             $outputs[$tool] = $this->data($this->callTool($this->host->user, $tool, $input));
         }
 
-        $forbidden = ['personality', 'my_personality_profile', 'personality_informational_only', 'assessments', 'assessment',
+        $forbidden = ['skills_assessment', 'assessment', 'assessments', 'overall_percent', 'score_percent', 'level',
             'skill_levels', 'my_skill_levels', 'band', 'answers', 'results', 'student_number', 'email'];
         $this->assertNoKeys($outputs, $forbidden);
 
@@ -201,7 +202,7 @@ class AssistantScopeTest extends TestCase
         foreach ([$this->closed, $this->bsisStudent, $this->unplaced] as $student) {
             $this->assertStringNotContainsString($student->user->name, $json);
         }
-        $this->assertStringNotContainsString('average', $json); // fixture personality band
+        $this->assertStringNotContainsString('Advanced', $json); // the interns' skill levels
         $this->assertSame(['Ana Active'], array_column($outputs['list_my_interns']['rows'], 'name'));
         $this->assertSame(['hosted' => 2, 'completed' => 1, 'withdrawn' => 0, 'active' => 1], $outputs['get_my_hosting_history']['totals']);
     }
@@ -233,7 +234,8 @@ class AssistantScopeTest extends TestCase
         $this->assertSame('Host Co', $outputs['get_my_deployment']['partner']['company']);
         $this->assertSame(40.0, $outputs['get_my_deployment']['hours']['signed']);
         $this->assertSame(1, $outputs['get_my_weekly_reports']['total']);
-        $this->assertSame('average', $outputs['get_my_assessments']['my_personality_profile'][0]['band']);
+        $this->assertSame('submitted', $outputs['get_my_assessments']['skills_assessment']['status']);
+        $this->assertSame([['skill' => 'Web development (PHP/Laravel)', 'level' => 'Advanced']], $outputs['get_my_assessments']['my_skill_levels']);
         foreach ([$this->closed, $this->bsisStudent, $this->unplaced] as $other) {
             $this->assertStringNotContainsString($other->user->name, $json);
             $this->assertStringNotContainsString($other->student_number, $json);

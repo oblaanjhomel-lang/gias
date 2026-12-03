@@ -34,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  *  evalopen:{deployment}:{type}          evaluation window open, not started or still a draft (once)
  *  review:{reviewer}:{3-day bucket}      coordinator / admin with submitted evaluations older than 3 days
  *  digest:{coordinator}:{iso-week}       Mondays: coordinator's overdue interns
- *  assess:{student}:{kind}:{iso-week}    student who hasn't submitted a published test (Module 5R)
+ *  assess:{student}:{iso-week}           student who hasn't submitted the published skills test (Module 5R)
  */
 class ReminderService
 {
@@ -62,13 +62,13 @@ class ReminderService
     }
 
     /**
-     * Once per ISO week: active students whose program has a published test of a kind they
+     * Once per ISO week: active students whose program has a published skills assessment they
      * haven't submitted (an in-progress attempt still counts as not submitted).
      */
     private function assessmentReminders(CarbonImmutable $now): int
     {
         $sent = 0;
-        $published = Assessment::query()->where('status', AssessmentStatus::Published)->get(['program_id', 'kind']);
+        $published = Assessment::query()->where('status', AssessmentStatus::Published)->get(['program_id']);
 
         foreach ($published as $assessment) {
             $students = User::query()
@@ -76,13 +76,12 @@ class ReminderService
                 ->where('status', UserStatus::Active)
                 ->where('program_id', $assessment->program_id)
                 ->whereDoesntHave('student.assessmentAttempts', fn ($q) => $q
-                    ->where('kind', $assessment->kind)
                     ->where('status', AttemptStatus::Submitted))
                 ->get();
 
             foreach ($students as $student) {
-                $key = "assess:{$student->id}:{$assessment->kind->value}:{$this->isoWeek($now)}";
-                $sent += (int) $this->sendOnce($key, $student, new AssessmentReminder($assessment->kind->value));
+                $key = "assess:{$student->id}:{$this->isoWeek($now)}";
+                $sent += (int) $this->sendOnce($key, $student, new AssessmentReminder);
             }
         }
 

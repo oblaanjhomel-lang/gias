@@ -2,12 +2,10 @@
 
 namespace Tests\Concerns;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AssessmentStatus;
 use App\Enums\AttemptStatus;
 use App\Enums\DeploymentStatus;
 use App\Enums\GeocodeStatus;
-use App\Enums\PersonalityTrait;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Assessment;
@@ -25,8 +23,8 @@ use Database\Seeders\SkillSeeder;
  * Small, explicit fixtures for the recommendation / placement tests.
  *
  * Module 5R: the skills below are BSIT skills; partners accept BSIT by default and their needs
- * are BSIT needs. A fixture student is "ready" by default: submitted skills and personality
- * attempts exist, and the given levels are stored as coming from that skills attempt.
+ * are BSIT needs. A fixture student is "ready" by default: a submitted skills attempt exists,
+ * and the given levels are stored as coming from that attempt.
  */
 trait BuildsRecommendationFixtures
 {
@@ -95,7 +93,7 @@ trait BuildsRecommendationFixtures
 
     /**
      * @param  array<string, int>  $skills  code => level (BSIT skills)
-     * @param  bool  $ready  submitted skills + personality attempts (needed to be recommended / placed)
+     * @param  bool  $ready  a submitted skills attempt (needed to be recommended / placed)
      */
     protected function student(Program $program, ?array $home, array $skills = [], UserStatus $status = UserStatus::Active, string $name = '', bool $ready = true): Student
     {
@@ -109,8 +107,7 @@ trait BuildsRecommendationFixtures
             return $student;
         }
 
-        $attempt = $this->submittedAttempt($student, $program, AssessmentKind::Skills);
-        $this->submittedAttempt($student, $program, AssessmentKind::Personality);
+        $attempt = $this->submittedAttempt($student, $program);
 
         foreach ($skills as $code => $level) {
             $student->skills()->attach($this->skill($code)->id, ['level' => $level, 'assessment_attempt_id' => $attempt->id]);
@@ -120,39 +117,35 @@ trait BuildsRecommendationFixtures
     }
 
     /**
-     * A submitted attempt on the program's fixture test of that kind (created on first use).
+     * A submitted attempt on the program's fixture skills test (created on first use).
      *
-     * @param  list<array<string, mixed>>|null  $results
+     * @param  list<array<string, mixed>>  $results
      */
-    protected function submittedAttempt(Student $student, Program $program, AssessmentKind $kind, ?array $results = null): AssessmentAttempt
+    protected function submittedAttempt(Student $student, Program $program, array $results = []): AssessmentAttempt
     {
-        $assessment = $this->fixtureAssessment($program, $kind);
+        $assessment = $this->fixtureAssessment($program);
 
         return AssessmentAttempt::create([
             'assessment_id' => $assessment->id,
             'student_id' => $student->id,
             'program_id' => $program->id,
-            'kind' => $kind,
             'status' => AttemptStatus::Submitted,
             'started_at' => now()->subHour(),
             'submitted_at' => now()->subMinutes(30),
-            'consent_at' => $kind === AssessmentKind::Personality ? now()->subHour() : null,
             'item_order' => [],
             'option_order' => (object) [],
-            'results' => $results ?? ($kind === AssessmentKind::Personality
-                ? array_map(fn (string $t) => ['trait' => $t, 'mean' => 3.0, 'percent' => 50.0, 'band' => 'average', 'answered' => 4], PersonalityTrait::values())
-                : []),
+            'results' => $results,
         ]);
     }
 
     /**
-     * A published (item-less) test, enough to hang fixture attempts on.
+     * A published (item-less) skills test, enough to hang fixture attempts on.
      */
-    protected function fixtureAssessment(Program $program, AssessmentKind $kind): Assessment
+    protected function fixtureAssessment(Program $program): Assessment
     {
         return Assessment::query()->firstOrCreate(
-            ['program_id' => $program->id, 'kind' => $kind, 'version' => 1],
-            ['title' => "Fixture {$kind->value} test", 'status' => AssessmentStatus::Published, 'published_at' => now()],
+            ['program_id' => $program->id, 'version' => 1],
+            ['title' => 'Fixture skills test', 'status' => AssessmentStatus::Published, 'published_at' => now()],
         );
     }
 

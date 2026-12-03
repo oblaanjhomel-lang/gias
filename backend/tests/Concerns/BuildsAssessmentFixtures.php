@@ -2,7 +2,6 @@
 
 namespace Tests\Concerns;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AssessmentStatus;
 use App\Models\Assessment;
 use App\Models\AssessmentItem;
@@ -21,8 +20,7 @@ trait BuildsAssessmentFixtures
     {
         $assessment = Assessment::create([
             'program_id' => $program->id,
-            'kind' => AssessmentKind::Skills,
-            'version' => (int) Assessment::where('program_id', $program->id)->where('kind', 'skills')->max('version') + 1,
+            'version' => (int) Assessment::where('program_id', $program->id)->max('version') + 1,
             'title' => 'Skills test',
             'time_limit_minutes' => $timeLimit,
             'status' => $status,
@@ -41,24 +39,6 @@ trait BuildsAssessmentFixtures
                     $item->options()->create(['position' => $i + 1, 'label' => $label, 'is_correct' => $i === 0]);
                 }
             }
-        }
-
-        return $assessment;
-    }
-
-    protected function personalityTest(Program $program, AssessmentStatus $status = AssessmentStatus::Published): Assessment
-    {
-        $template = config('gias.personality_template');
-        $assessment = Assessment::create([
-            'program_id' => $program->id,
-            'kind' => AssessmentKind::Personality,
-            'version' => (int) Assessment::where('program_id', $program->id)->where('kind', 'personality')->max('version') + 1,
-            'title' => $template['title'],
-            'status' => $status,
-            'published_at' => $status === AssessmentStatus::Published ? now() : null,
-        ]);
-        foreach ($template['items'] as $i => $item) {
-            $assessment->items()->create(['position' => $i + 1] + $item);
         }
 
         return $assessment;

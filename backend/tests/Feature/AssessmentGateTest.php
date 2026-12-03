@@ -2,19 +2,19 @@
 
 namespace Tests\Feature;
 
-use App\Enums\AssessmentKind;
+use App\Enums\AttemptStatus;
 use App\Models\AssessmentAttempt;
 use App\Models\Deployment;
-use App\Models\IndustryPartner;
 use App\Models\Program;
 use App\Models\Skill;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Tests\Concerns\BuildsRecommendationFixtures;
 use Tests\TestCase;
 
 /**
- * Module 5R changes to recommendations and placements: the readiness gate, per-program
- * candidates and vectors, and personality as information only.
+ * Module 5R changes to recommendations and placements: the readiness gate (a SUBMITTED skills
+ * assessment), per-program candidates and vectors.
  */
 class AssessmentGateTest extends TestCase
 {
@@ -30,24 +30,27 @@ class AssessmentGateTest extends TestCase
     public function test_a_student_who_is_not_ready_cannot_be_recommended_or_placed(): void
     {
         $student = $this->student($this->bsit, self::TAGUM, name: 'Not Ready', ready: false);
-        $this->submittedAttempt($student, $this->bsit, AssessmentKind::Skills); // skills only
+        // Started but not submitted: still not ready.
+        $this->submittedAttempt($student, $this->bsit)->update(['status' => AttemptStatus::InProgress, 'submitted_at' => null]);
         $partner = $this->partner('Open Co', self::TAGUM, 2);
         $this->actingAs($this->coordinator, 'web');
+        Log::spy();
 
         $this->getJson("/api/recommendations/students/{$student->user_id}")
             ->assertStatus(409)
             ->assertJsonPath('reason', 'assessment_incomplete')
-            ->assertJsonPath('status', ['skills' => 'submitted', 'personality' => 'none', 'ready' => false]);
+            ->assertJsonPath('status', ['status' => 'in_progress', 'ready' => false]);
+        Log::shouldNotHaveReceived('error'); // an expected answer, not an error-log entry
 
         $this->postJson('/api/placements', ['student_id' => $student->user_id, 'partner_id' => $partner->user_id, 'start_date' => '2026-09-01'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['student_id' => "Not Ready hasn't completed the skills and personality assessments."]);
+            ->assertJsonValidationErrors(['student_id' => "Not Ready hasn't completed the skills assessment."]);
 
         $ready = $this->student($this->bsit, self::TAGUM, name: 'Ready One');
         $this->postJson('/api/placements/batch', ['items' => [
             ['student_id' => $ready->user_id, 'partner_id' => $partner->user_id, 'start_date' => '2026-09-01'],
             ['student_id' => $student->user_id, 'partner_id' => $partner->user_id, 'start_date' => '2026-09-01'],
-        ]])->assertUnprocessable()->assertJsonValidationErrors(['items.1' => "hasn't completed the skills and personality assessments."]);
+        ]])->assertUnprocessable()->assertJsonValidationErrors(['items.1' => "hasn't completed the skills assessment."]);
         $this->assertSame(0, Deployment::count());
 
         $queue = collect($this->getJson('/api/recommendations/students')->assertOk()->json('data'))->keyBy('name');
@@ -95,33 +98,7 @@ class AssessmentGateTest extends TestCase
         $this->assertSame(['Web development (PHP/Laravel)'], array_column($data['student']['skills'], 'name'));
     }
 
-    public function test_personality_is_shown_to_coordinators_but_never_changes_a_score(): void
-    {
-        $student = $this->student($this->bsit, self::TAGUM, ['web' => 3, 'data' => 1]);
-        $a = $this->partner('Alpha', self::TAGUM, 2, ['web' => 2]);
-        $this->partner('Beta', self::PANABO, 2, ['data' => 2]);
-        $a->traitPreferences()->createMany([['trait' => 'agreeableness'], ['trait' => 'conscientiousness']]);
-        $this->actingAs($this->coordinator, 'web');
-
-        $before = $this->getJson("/api/recommendations/students/{$student->user_id}")->assertOk()->json('data');
-        $this->assertSame('average', $before['personality']['student'][0]['band']);
-        $this->assertSame(['conscientiousness', 'agreeableness'], collect($before['personality']['partners'])->firstWhere('partner_id', $a->user_id)['preferred_traits']);
-
-        // Change the student's profile and the partners' preferences completely.
-        AssessmentAttempt::where('student_id', $student->id)->where('kind', 'personality')->update(['results' => json_encode([
-            ['trait' => 'conscientiousness', 'mean' => 5, 'percent' => 100, 'band' => 'high', 'answered' => 4],
-        ])]);
-        $a->traitPreferences()->delete();
-        IndustryPartner::where('company_name', 'Beta')->first()->traitPreferences()->create(['trait' => 'extraversion']);
-
-        $after = $this->getJson("/api/recommendations/students/{$student->user_id}")->assertOk()->json('data');
-        $this->assertSame('high', $after['personality']['student'][0]['band']);
-        foreach (['rankings', 'compare', 'explanations'] as $key) {
-            $this->assertSame($before[$key], $after[$key], "{$key} changed with personality data");
-        }
-    }
-
-    public function test_partners_never_see_student_traits_and_matching_is_per_program(): void
+    public function test_partners_never_see_assessment_results_and_matching_is_per_program(): void
     {
         $partner = $this->partner('Hiring Co', self::TAGUM, 3, ['web' => 2], accepts: [$this->bsit, $this->bsab]);
         $this->student($this->bsit, self::TAGUM, ['web' => 3], name: 'IT Student');
@@ -135,8 +112,8 @@ class AssessmentGateTest extends TestCase
         $this->assertSame(['BSAB', 'BSIT'], array_column(array_column($rows, 'program'), 'code'));
         $this->assertSame([1, 1], array_column($rows, 'assessed_unplaced'));
 
-        // No student-trait route is open to partners.
-        $attempt = AssessmentAttempt::where('kind', 'personality')->first();
+        // No assessment-result route is open to partners.
+        $attempt = AssessmentAttempt::first();
         $this->getJson("/api/assessment-attempts/{$attempt->id}")->assertForbidden();
         $this->getJson('/api/student/assessment-results')->assertForbidden();
     }

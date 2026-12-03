@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AssessmentStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -10,11 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One version of a program's skills test or personality questionnaire. Only a draft can be
- * edited; a published or archived version is locked (changes need a new version).
+ * One version of a program's skills assessment. Only a draft can be edited; a published or
+ * archived version is locked (changes need a new version). One published version per program.
  */
 #[Fillable([
-    'program_id', 'kind', 'version', 'title', 'instructions', 'time_limit_minutes',
+    'program_id', 'version', 'title', 'instructions', 'time_limit_minutes',
     'beginner_min', 'intermediate_min', 'advanced_min', 'status', 'published_at', 'created_by',
 ])]
 class Assessment extends Model
@@ -32,7 +31,6 @@ class Assessment extends Model
     protected function casts(): array
     {
         return [
-            'kind' => AssessmentKind::class,
             'status' => AssessmentStatus::class,
             'version' => 'integer',
             'time_limit_minutes' => 'integer',

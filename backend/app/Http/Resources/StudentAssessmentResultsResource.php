@@ -6,7 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A student's own skill levels and personality profile. Never answers or per-item marks.
+ * A student's own skill levels and overall %, or {submitted: false}. Never answers, correct
+ * options or per-item marks.
  */
 class StudentAssessmentResultsResource extends JsonResource
 {
@@ -15,9 +16,10 @@ class StudentAssessmentResultsResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        return StudentAttemptResource::scrub([
-            'skills' => $this->resource['skills'],
-            'personality' => $this->resource['personality'],
-        ]);
+        if ($this->resource === null) {
+            return ['submitted' => false];
+        }
+
+        return StudentAttemptResource::scrub(['submitted' => true] + $this->resource);
     }
 }

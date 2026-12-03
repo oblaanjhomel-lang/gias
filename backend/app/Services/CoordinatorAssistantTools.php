@@ -24,7 +24,7 @@ class CoordinatorAssistantTools extends AssistantToolset
                 'query' => self::text('Part of a name or student number.'),
                 'filter' => self::enum(AssistantRecordsService::STUDENT_FILTERS, 'Only students in this situation.'),
             ]),
-            self::tool('get_student_summary', 'Everything about ONE student in the coordinator\'s program, by student number: profile, assessment status and skill levels, personality profile (informational only), deployment and hours, evaluation status.', [
+            self::tool('get_student_summary', 'Everything about ONE student in the coordinator\'s program, by student number: profile, skills assessment status and skill levels, deployment and hours, evaluation status.', [
                 'student_number' => self::text('The student number, e.g. 2023-00123.', 30),
             ], ['student_number']),
             self::tool('get_program_summary', 'Counts for the coordinator\'s own program: pending approvals, not assessed, unplaced, active, overdue, completed and closed deployments, evaluations to review, and open partner slots.'),

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AssessmentStatus;
 use App\Enums\AttemptStatus;
 use App\Enums\UserRole;
@@ -14,15 +13,15 @@ use App\Models\Student;
 use App\Models\User;
 
 /**
- * Where students stand on the two Module 5R assessments. "Ready" = both SUBMITTED, which a
- * student needs before they can be recommended or placed.
+ * Where students stand on their program's skills assessment (Module 5R). "Ready" = SUBMITTED,
+ * which a student needs before they can be recommended or placed.
  */
 class AssessmentStatusService
 {
     public function __construct(private readonly ProgramAccessService $access) {}
 
     /**
-     * @return array{skills: string, personality: string, ready: bool}
+     * @return array{status: string, ready: bool}
      */
     public function forStudent(Student $student): array
     {
@@ -35,37 +34,30 @@ class AssessmentStatusService
     }
 
     /**
-     * none | in_progress | submitted per kind (voided attempts don't count).
+     * none | in_progress | submitted (a voided attempt doesn't count).
      *
      * @param  list<int>  $studentIds
-     * @return array<int, array{skills: string, personality: string, ready: bool}>
+     * @return array<int, array{status: string, ready: bool}>
      */
     public function forStudents(array $studentIds): array
     {
-        $status = [];
-        foreach ($studentIds as $id) {
-            $status[$id] = ['skills' => 'none', 'personality' => 'none'];
-        }
+        $status = array_fill_keys($studentIds, 'none');
 
         if ($studentIds !== []) {
             AssessmentAttempt::query()
                 ->whereIn('student_id', $studentIds)
                 ->where('status', '<>', AttemptStatus::Voided)
-                ->get(['student_id', 'kind', 'status'])
+                ->get(['student_id', 'status'])
                 ->each(function (AssessmentAttempt $a) use (&$status) {
-                    $status[$a->student_id][$a->kind->value] = $a->status->value;
+                    $status[$a->student_id] = $a->status->value;
                 });
         }
 
-        foreach ($status as $id => $s) {
-            $status[$id]['ready'] = $s['skills'] === 'submitted' && $s['personality'] === 'submitted';
-        }
-
-        return $status;
+        return array_map(fn (string $s) => ['status' => $s, 'ready' => $s === AttemptStatus::Submitted->value], $status);
     }
 
     /**
-     * @return array{program_id: int, skills_published: bool, personality_published: bool, students_not_ready: int}
+     * @return array{program_id: int, published: bool, students_not_ready: int}
      */
     public function forProgram(User $actor, Program $program): array
     {
@@ -75,17 +67,10 @@ class AssessmentStatusService
     }
 
     /**
-     * @return array{program_id: int, skills_published: bool, personality_published: bool, students_not_ready: int}
+     * @return array{program_id: int, published: bool, students_not_ready: int}
      */
     public function programSummary(int $programId): array
     {
-        $published = Assessment::query()
-            ->where('program_id', $programId)
-            ->where('status', AssessmentStatus::Published)
-            ->pluck('kind')
-            ->map(fn (AssessmentKind $k) => $k->value)
-            ->all();
-
         $studentIds = Student::query()
             ->whereHas('user', fn ($q) => $q->where('role', UserRole::Student)
                 ->where('status', UserStatus::Active)
@@ -93,13 +78,10 @@ class AssessmentStatusService
             ->pluck('id')
             ->all();
 
-        $notReady = collect($this->forStudents($studentIds))->reject(fn (array $s) => $s['ready'])->count();
-
         return [
             'program_id' => $programId,
-            'skills_published' => in_array('skills', $published, true),
-            'personality_published' => in_array('personality', $published, true),
-            'students_not_ready' => $notReady,
+            'published' => Assessment::query()->where('program_id', $programId)->where('status', AssessmentStatus::Published)->exists(),
+            'students_not_ready' => collect($this->forStudents($studentIds))->reject(fn (array $s) => $s['ready'])->count(),
         ];
     }
 }

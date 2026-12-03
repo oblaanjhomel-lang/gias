@@ -80,7 +80,7 @@ class DashboardTest extends TestCase
             'open_slots' => 9,           // Alpha 3 + Beta 4 + Gamma 2
             'overdue_interns' => 2,      // s1 and s2 last reported in September
             'unplaced_students' => 1,    // s4 (withdrawn only); s5 completed last term
-            'not_yet_assessed' => 0,     // every fixture student submitted both tests
+            'not_yet_assessed' => 0,     // every fixture student submitted the skills test
         ], $data['stats']);
 
         $rows = collect($data['interns_by_partner']);
@@ -90,7 +90,7 @@ class DashboardTest extends TestCase
         $this->assertSame(1, $rows->last()['interns']);
         $this->assertSame([
             'pending_students' => 1, 'overdue_interns' => 2, 'unplaced_students' => 1, 'evaluations_to_review' => 0,
-            'publish_skills_test' => false, 'publish_personality_test' => false,
+            'publish_skills_test' => false,
         ], $data['queue']);
     }
 
@@ -98,13 +98,14 @@ class DashboardTest extends TestCase
     {
         $this->student($this->bsit, null, name: 'Not Yet', ready: false);
         $this->student($this->bsab, null, name: 'Other Program', ready: false);
-        Assessment::query()->where('program_id', $this->bsit->id)->where('kind', 'personality')->update(['status' => 'archived']);
 
         $data = $this->dashboard($this->coordinator);
-
         $this->assertSame(1, $data['stats']['not_yet_assessed']);
         $this->assertFalse($data['queue']['publish_skills_test']);
-        $this->assertTrue($data['queue']['publish_personality_test']);
+
+        // No published skills test for the program → "Publish your skills test".
+        Assessment::query()->where('program_id', $this->bsit->id)->update(['status' => 'archived']);
+        $this->assertTrue($this->dashboard($this->coordinator)['queue']['publish_skills_test']);
     }
 
     public function test_partner_dashboard(): void

@@ -2,10 +2,8 @@
 
 namespace App\Services;
 
-use App\Enums\AssessmentKind;
 use App\Enums\AssessmentStatus;
 use App\Enums\AttemptStatus;
-use App\Enums\PersonalityTrait;
 use App\Models\Assessment;
 use App\Models\AssessmentAnswer;
 use App\Models\AssessmentAttempt;
@@ -21,62 +19,50 @@ use Random\Engine\Mt19937;
 use Random\Randomizer;
 
 /**
- * A student taking a test (Module 5R). ONE attempt per student per kind; it autosaves and
- * can be resumed. A time limit is enforced here (expires_at): an expired attempt is
- * finalized with the answers so far. Scoring:
- *  - skills: per skill correct/total → percent → level by the version's bands; unanswered = wrong
- *  - personality: per trait mean of item scores (reverse-keyed = 6 − x), unanswered excluded;
- *    percent = (mean − 1) / 4 × 100; band low < 40 ≤ average ≤ 60 < high
+ * A student taking their program's skills assessment (Module 5R). ONE attempt per student; it
+ * autosaves and can be resumed. Items and options are shuffled per student (seeded) and the
+ * order is stored, so it stays the same on every visit. A time limit is enforced here
+ * (expires_at): an expired attempt is finalized with the answers so far.
+ * Scoring: per skill correct/total → percent → level by the version's bands; unanswered = wrong.
  */
 class AttemptService
 {
     public const LEVEL_LABELS = [0 => 'None', 1 => 'Beginner', 2 => 'Intermediate', 3 => 'Advanced'];
 
     /**
-     * Per kind: is a test published, my attempt, my results summary.
+     * Is a test published for my program, and my attempt (if any).
      *
-     * @return array<string, array<string, mixed>>
+     * @return array{available: bool, assessment: array<string, mixed>|null, attempt: array<string, mixed>|null}
      */
     public function overview(User $studentUser): array
     {
-        $student = $this->student($studentUser);
-        $overview = [];
-
-        foreach (AssessmentKind::cases() as $kind) {
-            $published = $this->published($studentUser->program_id, $kind);
-            $attempt = $this->liveAttempt($student, $kind);
-            if ($attempt) {
-                $attempt = $this->finalizeIfExpired($attempt);
-            }
-
-            $overview[$kind->value] = [
-                'kind' => $kind->value,
-                'available' => $published !== null,
-                'assessment' => $published ? $this->assessmentBrief($published) : null,
-                'attempt' => $attempt ? $this->attemptBrief($attempt) : null,
-            ];
+        $published = $this->published($studentUser->program_id);
+        $attempt = $this->liveAttempt($this->student($studentUser));
+        if ($attempt) {
+            $attempt = $this->finalizeIfExpired($attempt);
         }
 
-        return $overview;
+        return [
+            'available' => $published !== null,
+            'assessment' => $published ? $this->assessmentBrief($published) : null,
+            'attempt' => $attempt ? $this->attemptBrief($attempt) : null,
+        ];
     }
 
     /**
-     * Starts the student's ONLY attempt of this kind and returns it as current() does.
+     * Starts the student's ONLY attempt and returns it as current() does.
      *
      * @return array<string, mixed>
      */
-    public function start(User $studentUser, AssessmentKind $kind, bool $consent): array
+    public function start(User $studentUser): array
     {
         $student = $this->student($studentUser);
-        $assessment = $this->published($studentUser->program_id, $kind);
+        $assessment = $this->published($studentUser->program_id);
         if (! $assessment) {
-            abort(404, "Your program’s {$kind->label()} is not available yet.");
+            abort(404, 'Your program’s skills assessment is not available yet.');
         }
-        if ($this->liveAttempt($student, $kind)) {
-            abort(409, "You already have a {$kind->label()} attempt. Each test can be taken once.");
-        }
-        if ($kind === AssessmentKind::Personality && ! $consent) {
-            throw ValidationException::withMessages(['consent' => 'Please read the notice and tick “I understand and agree” to start.']);
+        if ($this->liveAttempt($student)) {
+            abort(409, 'You already have a skills assessment attempt. It can be taken once.');
         }
 
         $items = $assessment->items()->with('options')->get();
@@ -84,9 +70,7 @@ class AttemptService
         $itemOrder = $randomizer->shuffleArray($items->pluck('id')->all());
         $optionOrder = [];
         foreach ($items as $item) {
-            if ($item->options->isNotEmpty()) {
-                $optionOrder[(string) $item->id] = $randomizer->shuffleArray($item->options->pluck('id')->all());
-            }
+            $optionOrder[(string) $item->id] = $randomizer->shuffleArray($item->options->pluck('id')->all());
         }
 
         try {
@@ -94,18 +78,14 @@ class AttemptService
                 'assessment_id' => $assessment->id,
                 'student_id' => $student->id,
                 'program_id' => $assessment->program_id,
-                'kind' => $kind,
                 'status' => AttemptStatus::InProgress,
                 'started_at' => now(),
-                'expires_at' => $kind === AssessmentKind::Skills && $assessment->time_limit_minutes
-                    ? now()->addMinutes($assessment->time_limit_minutes)
-                    : null,
-                'consent_at' => $kind === AssessmentKind::Personality ? now() : null,
+                'expires_at' => $assessment->time_limit_minutes ? now()->addMinutes($assessment->time_limit_minutes) : null,
                 'item_order' => $itemOrder,
                 'option_order' => (object) $optionOrder,
             ]);
         } catch (UniqueConstraintViolationException) {
-            abort(409, "You already have a {$kind->label()} attempt. Each test can be taken once.");
+            abort(409, 'You already have a skills assessment attempt. It can be taken once.');
         }
 
         return $this->current($studentUser, $attempt);
@@ -134,7 +114,6 @@ class AttemptService
                 continue;
             }
             $options = $item->options->keyBy('id');
-            $answer = $answers[$itemId] ?? null;
 
             $list[] = [
                 'id' => $item->id,
@@ -144,7 +123,7 @@ class AttemptService
                     fn (int $id) => isset($options[$id]) ? ['id' => $id, 'label' => $options[$id]->label] : null,
                     $optionOrder[(string) $item->id] ?? [],
                 ))),
-                'answer' => $answer ? ['option_id' => $answer->assessment_option_id, 'likert' => $answer->likert] : null,
+                'answer' => isset($answers[$itemId]) ? ['option_id' => $answers[$itemId]->assessment_option_id] : null,
             ];
         }
 
@@ -160,7 +139,7 @@ class AttemptService
      *
      * @return array{item_id: int, answered: int, total: int, remaining_seconds: int|null}
      */
-    public function answer(User $studentUser, AssessmentAttempt $attempt, int $itemId, ?int $optionId, ?int $likert): array
+    public function answer(User $studentUser, AssessmentAttempt $attempt, int $itemId, int $optionId): array
     {
         $this->own($studentUser, $attempt);
         $this->ensureOpen($attempt);
@@ -168,18 +147,9 @@ class AttemptService
         if (! in_array($itemId, array_map('intval', $attempt->item_order), true)) {
             throw ValidationException::withMessages(['item_id' => 'This question isn’t part of your test.']);
         }
-
-        if ($attempt->kind === AssessmentKind::Skills) {
-            $allowed = array_map('intval', ($attempt->option_order ?? [])[(string) $itemId] ?? []);
-            if ($optionId === null || ! in_array($optionId, $allowed, true)) {
-                throw ValidationException::withMessages(['option_id' => 'Choose one of this question’s options.']);
-            }
-            $likert = null;
-        } else {
-            if ($likert === null) {
-                throw ValidationException::withMessages(['likert' => 'Choose an answer from Strongly disagree to Strongly agree.']);
-            }
-            $optionId = null;
+        $allowed = array_map('intval', ($attempt->option_order ?? [])[(string) $itemId] ?? []);
+        if (! in_array($optionId, $allowed, true)) {
+            throw ValidationException::withMessages(['option_id' => 'Choose one of this question’s options.']);
         }
 
         AssessmentAnswer::query()->upsert(
@@ -187,11 +157,10 @@ class AttemptService
                 'assessment_attempt_id' => $attempt->id,
                 'assessment_item_id' => $itemId,
                 'assessment_option_id' => $optionId,
-                'likert' => $likert,
                 'answered_at' => now(),
             ]],
             ['assessment_attempt_id', 'assessment_item_id'],
-            ['assessment_option_id', 'likert', 'answered_at'],
+            ['assessment_option_id', 'answered_at'],
         );
 
         return [
@@ -214,7 +183,7 @@ class AttemptService
 
         return [
             'attempt' => $this->attemptBrief($attempt),
-            'results' => $this->results($studentUser)[$attempt->kind->value],
+            'results' => $this->results($studentUser),
         ];
     }
 
@@ -231,15 +200,8 @@ class AttemptService
             }
 
             $assessment = $locked->assessment()->with(['items.options', 'items.skill'])->first();
-            $answers = $locked->answers()->get()->keyBy('assessment_item_id');
-
-            if ($locked->kind === AssessmentKind::Skills) {
-                [$results, $overall] = $this->scoreSkills($assessment, $answers->all());
-                $this->replaceStudentSkills($locked, $results);
-            } else {
-                $results = $this->scorePersonality($assessment, $answers->all());
-                $overall = null;
-            }
+            [$results, $overall] = $this->score($assessment, $locked->answers()->get()->keyBy('assessment_item_id')->all());
+            $this->replaceStudentSkills($locked, $results);
 
             $locked->update([
                 'status' => AttemptStatus::Submitted,
@@ -273,38 +235,29 @@ class AttemptService
     }
 
     /**
-     * The student's own levels and trait profile. Never answers or per-item marks.
+     * The student's own skill levels and overall %. Never answers or per-item marks.
      *
-     * @return array{skills: array<string, mixed>|null, personality: array<string, mixed>|null}
+     * @return array{submitted_at: string|null, auto_submitted: bool, score_percent: float|null, results: list<array<string, mixed>>}|null
      */
-    public function results(User $studentUser): array
+    public function results(User $studentUser): ?array
     {
-        $student = $this->student($studentUser);
-        $out = ['skills' => null, 'personality' => null];
-
-        foreach (AssessmentKind::cases() as $kind) {
-            $attempt = $this->liveAttempt($student, $kind);
-            if ($attempt) {
-                $attempt = $this->finalizeIfExpired($attempt);
-            }
-            if (! $attempt || $attempt->status !== AttemptStatus::Submitted) {
-                continue;
-            }
-
-            $out[$kind->value] = [
-                'submitted_at' => $attempt->submitted_at?->toIso8601String(),
-                'auto_submitted' => $attempt->auto_submitted,
-                'score_percent' => $attempt->score_percent,
-                'results' => $kind === AssessmentKind::Skills
-                    ? array_map(fn (array $r) => [
-                        'skill_id' => $r['skill_id'], 'name' => $r['name'], 'percent' => $r['percent'],
-                        'level' => $r['level'], 'level_label' => self::LEVEL_LABELS[$r['level']],
-                    ], $attempt->results ?? [])
-                    : $attempt->results,
-            ];
+        $attempt = $this->liveAttempt($this->student($studentUser));
+        if ($attempt) {
+            $attempt = $this->finalizeIfExpired($attempt);
+        }
+        if (! $attempt || $attempt->status !== AttemptStatus::Submitted) {
+            return null;
         }
 
-        return $out;
+        return [
+            'submitted_at' => $attempt->submitted_at?->toIso8601String(),
+            'auto_submitted' => $attempt->auto_submitted,
+            'score_percent' => $attempt->score_percent,
+            'results' => array_map(fn (array $r) => [
+                'skill_id' => $r['skill_id'], 'name' => $r['name'], 'percent' => $r['percent'],
+                'level' => $r['level'], 'level_label' => self::LEVEL_LABELS[$r['level']],
+            ], $attempt->results ?? []),
+        ];
     }
 
     // ---- Scoring (pure) ----
@@ -322,21 +275,11 @@ class AttemptService
         };
     }
 
-    /** low < 40 ≤ average ≤ 60 < high */
-    public static function bandFor(float $percent): string
-    {
-        return match (true) {
-            $percent < 40 => 'low',
-            $percent > 60 => 'high',
-            default => 'average',
-        };
-    }
-
     /**
      * @param  array<int, AssessmentAnswer>  $answers  item id => answer
      * @return array{0: list<array{skill_id: int, name: string, correct: int, total: int, percent: float, level: int}>, 1: float}
      */
-    private function scoreSkills(Assessment $assessment, array $answers): array
+    private function score(Assessment $assessment, array $answers): array
     {
         $perSkill = [];
         $correctTotal = 0;
@@ -369,42 +312,6 @@ class AttemptService
     }
 
     /**
-     * @param  array<int, AssessmentAnswer>  $answers
-     * @return list<array{trait: string, mean: float|null, percent: float|null, band: string|null, answered: int}>
-     */
-    private function scorePersonality(Assessment $assessment, array $answers): array
-    {
-        $scores = array_fill_keys(PersonalityTrait::values(), []);
-        foreach ($assessment->items as $item) {
-            $likert = $answers[$item->id]->likert ?? null;
-            if ($likert === null || $item->trait === null) {
-                continue;
-            }
-            $scores[$item->trait->value][] = $item->reverse_keyed ? 6 - $likert : $likert;
-        }
-
-        $results = [];
-        foreach ($scores as $trait => $values) {
-            if ($values === []) {
-                $results[] = ['trait' => $trait, 'mean' => null, 'percent' => null, 'band' => null, 'answered' => 0];
-
-                continue;
-            }
-            $mean = array_sum($values) / count($values);
-            $percent = round(($mean - 1) / 4 * 100, 2);
-            $results[] = [
-                'trait' => $trait,
-                'mean' => round($mean, 2),
-                'percent' => $percent,
-                'band' => self::bandFor($percent),
-                'answered' => count($values),
-            ];
-        }
-
-        return $results;
-    }
-
-    /**
      * The student's levels now come from this attempt only (levels ≥ 1, this program's skills).
      *
      * @param  list<array{skill_id: int, level: int}>  $results
@@ -432,7 +339,7 @@ class AttemptService
 
     // ---- Helpers ----
 
-    private function published(?int $programId, AssessmentKind $kind): ?Assessment
+    private function published(?int $programId): ?Assessment
     {
         if ($programId === null) {
             return null;
@@ -440,18 +347,14 @@ class AttemptService
 
         return Assessment::query()
             ->where('program_id', $programId)
-            ->where('kind', $kind)
             ->where('status', AssessmentStatus::Published)
             ->withCount('items')
             ->first();
     }
 
-    private function liveAttempt(Student $student, AssessmentKind $kind): ?AssessmentAttempt
+    private function liveAttempt(Student $student): ?AssessmentAttempt
     {
-        return $student->assessmentAttempts()
-            ->where('kind', $kind)
-            ->where('status', '<>', AttemptStatus::Voided)
-            ->first();
+        return $student->assessmentAttempts()->where('status', '<>', AttemptStatus::Voided)->first();
     }
 
     private function finalizeIfExpired(AssessmentAttempt $attempt): AssessmentAttempt
@@ -500,7 +403,6 @@ class AttemptService
     {
         return [
             'id' => $assessment->id,
-            'kind' => $assessment->kind->value,
             'version' => $assessment->version,
             'title' => $assessment->title,
             'instructions' => $assessment->instructions,
@@ -516,7 +418,6 @@ class AttemptService
     {
         return [
             'id' => $attempt->id,
-            'kind' => $attempt->kind->value,
             'status' => $attempt->status->value,
             'started_at' => $attempt->started_at?->toIso8601String(),
             'expires_at' => $attempt->expires_at?->toIso8601String(),

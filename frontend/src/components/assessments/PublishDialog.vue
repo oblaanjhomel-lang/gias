@@ -3,10 +3,9 @@ import { onMounted, ref, useId } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import { errorMessage } from '@/lib/apiErrors'
 import { useAssessmentsStore } from '@/stores/assessments'
-import type { AssessmentKind, PublishCheck } from '@/types/assessments'
+import type { PublishCheck } from '@/types/assessments'
 
 /** "Check & publish": the publish rules as a ✓/✗ checklist; Publish only when all pass. */
-const props = defineProps<{ kind: AssessmentKind }>()
 const emit = defineEmits<{ close: [] }>()
 
 const store = useAssessmentsStore()
@@ -19,7 +18,7 @@ const publishing = ref(false)
 
 onMounted(async () => {
   try {
-    check.value = await store.publishCheck(props.kind)
+    check.value = await store.publishCheck()
   } catch (e) {
     error.value = errorMessage(e)
   }
@@ -27,7 +26,7 @@ onMounted(async () => {
 
 async function publish(): Promise<void> {
   publishing.value = true
-  const ok = await store.publish(props.kind)
+  const ok = await store.publish()
   publishing.value = false
   if (ok) emit('close')
   else error.value = store.error

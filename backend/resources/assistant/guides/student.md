@@ -6,19 +6,18 @@ GIAS helps you get placed with an Industry Partner for your OJT, log your weekly
 
 - **Dashboard** (/student): your hours, your placement and your next steps at a glance.
 - **Find a partner** (/student/map): a map of approved Industry Partners with open slots near you. It shows where partners are; it does not place you.
-- **Assessments** (/student/assessments): take the skills assessment and the personality questionnaire. Your results are at /student/assessments/results.
+- **Assessments** (/student/assessments): take your program's skills assessment. Your results are at /student/assessments/results.
 - **My deployment** (/student/deployment): your host company, supervisor, coordinator, hours, and your weekly reports.
 - **My evaluation** (/student/evaluation): your midterm and final evaluation once your coordinator has reviewed them.
 - **Notifications** (/notifications): messages about approvals, reports, evaluations and deadlines.
 
 ## How to…
 
-**Take the assessments**
-1. Open Assessments (/student/assessments).
-2. Start the skills assessment. Answer each question; your answers save as you go. If the test has a time limit, a timer shows the minutes left, and the test is submitted automatically with your saved answers when time runs out.
-3. Press Submit when you're done. You can't change answers after submitting.
-4. Start the personality questionnaire, give your consent, and rate each statement from 1 (strongly disagree) to 5 (strongly agree). Submit it.
-5. See your skill levels and personality profile at /student/assessments/results.
+**Take the skills assessment**
+1. Open Assessments (/student/assessments) and read the rules.
+2. Start the skills assessment. Answer each question; your answers save as you go, and you can leave and resume. If the test has a time limit, a timer shows the minutes left, and the test is submitted automatically with your saved answers when time runs out.
+3. Press Submit when you're done. Unanswered questions count as wrong. You can't change answers after submitting.
+4. See your skill levels and overall score at /student/assessments/results.
 
 **Write a weekly report**
 1. Open My deployment (/student/deployment) and choose "New weekly report".
@@ -34,10 +33,9 @@ Open My evaluation (/student/evaluation) after your coordinator marks it reviewe
 
 ## Rules in plain words
 
-- **One attempt each.** You get one attempt at the skills assessment and one at the personality questionnaire. Only your OJT Coordinator can reset an attempt.
-- **Both assessments before placement.** You can't be recommended or placed until you've submitted both.
+- **One attempt.** You get one attempt at the skills assessment. Only your OJT Coordinator can reset it, with a reason.
+- **Submit before placement.** You can't be recommended or placed until you've submitted the skills assessment.
 - **Skill levels** come from your skills assessment score per skill: None, Beginner, Intermediate or Advanced.
-- **Personality results are for information only.** They never affect which partners are recommended or where you're placed.
 - **Your coordinator places you.** Recommendations only suggest partners; the OJT Coordinator makes the placement.
 - **Only countersigned hours count.** Your progress uses hours your supervisor has signed. Drafts and submitted reports don't count yet.
 - **One report per week.** Weeks start on your deployment's start date. You can only report on weeks that have started, and at most 60 hours per week.

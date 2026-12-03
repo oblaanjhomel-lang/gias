@@ -3,22 +3,13 @@ import { computed, reactive, ref, useId } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import { useAssessmentsStore } from '@/stores/assessments'
-import {
-  TRAITS,
-  TRAIT_LABELS,
-  type AssessmentKind,
-  type BuilderItem,
-  type ProgramSkill,
-  type Trait,
-} from '@/types/assessments'
+import type { BuilderItem, ProgramSkill } from '@/types/assessments'
 
 /**
- * Add / edit one question of a DRAFT test. Skills: a skill + 2–6 options with exactly one
- * correct answer (native radio group). Personality: a trait + reverse keying.
- * Mount with v-if while open.
+ * Add / edit one question of a DRAFT skills test: a skill + 2–6 options with exactly one
+ * correct answer (native radio group). Mount with v-if while open.
  */
 const props = defineProps<{
-  kind: AssessmentKind
   item: BuilderItem | null
   skills: ProgramSkill[]
 }>()
@@ -32,8 +23,6 @@ const promptField = ref<HTMLTextAreaElement | null>(null)
 const form = reactive({
   prompt: props.item?.prompt ?? '',
   skillId: props.item?.skill?.id ? String(props.item.skill.id) : '',
-  trait: (props.item?.trait ?? '') as Trait | '',
-  reverseKeyed: props.item?.reverse_keyed ?? false,
   options: props.item?.options.length
     ? props.item.options.map((o) => ({ label: o.label }))
     : [{ label: '' }, { label: '' }, { label: '' }, { label: '' }],
@@ -62,14 +51,10 @@ function removeOption(index: number): void {
 function clientErrors(): Record<string, string> {
   const e: Record<string, string> = {}
   if (!form.prompt.trim()) e.prompt = 'Write the question.'
-  if (props.kind === 'skills') {
-    if (!form.skillId) e.skill_id = 'Choose the skill this question tests.'
-    form.options.forEach((o, i) => {
-      if (!o.label.trim()) e[`options.${i}.label`] = `Write option ${i + 1}, or remove it.`
-    })
-  } else if (!form.trait) {
-    e.trait = 'Choose the trait this statement measures.'
-  }
+  if (!form.skillId) e.skill_id = 'Choose the skill this question tests.'
+  form.options.forEach((o, i) => {
+    if (!o.label.trim()) e[`options.${i}.label`] = `Write option ${i + 1}, or remove it.`
+  })
   return e
 }
 
@@ -83,24 +68,14 @@ async function save(): Promise<void> {
 
   saving.value = true
   try {
-    await store.saveItem(
-      props.kind,
-      props.item?.id ?? null,
-      props.kind === 'skills'
-        ? {
-            prompt: form.prompt.trim(),
-            skill_id: Number(form.skillId),
-            options: form.options.map((o, i) => ({
-              label: o.label.trim(),
-              is_correct: i === form.correct,
-            })),
-          }
-        : {
-            prompt: form.prompt.trim(),
-            trait: form.trait as Trait,
-            reverse_keyed: form.reverseKeyed,
-          },
-    )
+    await store.saveItem(props.item?.id ?? null, {
+      prompt: form.prompt.trim(),
+      skill_id: Number(form.skillId),
+      options: form.options.map((o, i) => ({
+        label: o.label.trim(),
+        is_correct: i === form.correct,
+      })),
+    })
     emit('close')
   } catch (e) {
     const fields = validationErrors(e)
@@ -138,14 +113,14 @@ function inputClass(key: string): string {
         class="my-8 w-full max-w-[600px] rounded-xl bg-white p-6 shadow-2xl"
       >
         <h2 :id="`${uid}-title`" class="font-serif text-xl font-semibold text-ink">
-          {{ item ? 'Edit question' : kind === 'skills' ? 'Add a question' : 'Add a statement' }}
+          {{ item ? 'Edit question' : 'Add a question' }}
         </h2>
 
         <form class="mt-4 space-y-4" novalidate @submit.prevent="save">
           <div>
-            <label :for="`${uid}-prompt`" class="block text-sm font-medium text-ink">
-              {{ kind === 'skills' ? 'Question' : 'Statement' }}
-            </label>
+            <label :for="`${uid}-prompt`" class="block text-sm font-medium text-ink"
+              >Question</label
+            >
             <textarea
               :id="`${uid}-prompt`"
               ref="promptField"
@@ -161,132 +136,89 @@ function inputClass(key: string): string {
             </p>
           </div>
 
-          <template v-if="kind === 'skills'">
-            <div>
-              <label :for="`${uid}-skill_id`" class="block text-sm font-medium text-ink"
-                >Skill</label
-              >
-              <select
-                :id="`${uid}-skill_id`"
-                v-model="form.skillId"
-                :aria-invalid="errors.skill_id ? 'true' : undefined"
-                :aria-describedby="errors.skill_id ? `${uid}-skill-error` : undefined"
-                :class="[input, 'mt-1.5 h-11 bg-white', inputClass('skill_id')]"
-              >
-                <option value="" disabled>Choose a skill</option>
-                <option v-for="s in activeSkills" :key="s.id" :value="String(s.id)">
-                  {{ s.name }}{{ s.is_active ? '' : ' (inactive)' }}
-                </option>
-              </select>
-              <p
-                v-if="errors.skill_id"
-                :id="`${uid}-skill-error`"
-                class="mt-1 text-sm text-red-700"
-              >
-                {{ errors.skill_id }}
-              </p>
-            </div>
+          <div>
+            <label :for="`${uid}-skill_id`" class="block text-sm font-medium text-ink">Skill</label>
+            <select
+              :id="`${uid}-skill_id`"
+              v-model="form.skillId"
+              :aria-invalid="errors.skill_id ? 'true' : undefined"
+              :aria-describedby="errors.skill_id ? `${uid}-skill-error` : undefined"
+              :class="[input, 'mt-1.5 h-11 bg-white', inputClass('skill_id')]"
+            >
+              <option value="" disabled>Choose a skill</option>
+              <option v-for="s in activeSkills" :key="s.id" :value="String(s.id)">
+                {{ s.name }}{{ s.is_active ? '' : ' (inactive)' }}
+              </option>
+            </select>
+            <p v-if="errors.skill_id" :id="`${uid}-skill-error`" class="mt-1 text-sm text-red-700">
+              {{ errors.skill_id }}
+            </p>
+          </div>
 
-            <fieldset>
-              <legend class="text-sm font-medium text-ink">Options</legend>
-              <p class="text-xs text-ink/70">
-                2–6 options. Select the correct answer. Students see the options in a shuffled
-                order.
-              </p>
-              <ol class="mt-2 space-y-2">
-                <li v-for="(option, i) in form.options" :key="i" class="flex items-start gap-2">
-                  <div class="flex h-10 items-center">
-                    <input
-                      :id="`${uid}-correct-${i}`"
-                      v-model="form.correct"
-                      type="radio"
-                      :name="`${uid}-correct`"
-                      :value="i"
-                      class="h-4 w-4 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                    />
-                    <label :for="`${uid}-correct-${i}`" class="sr-only"
-                      >Option {{ i + 1 }} is the correct answer</label
-                    >
-                  </div>
-                  <div class="flex-1">
-                    <label :for="`${uid}-options-${i}-label`" class="sr-only"
-                      >Option {{ i + 1 }} text</label
-                    >
-                    <input
-                      :id="`${uid}-options-${i}-label`"
-                      v-model="option.label"
-                      type="text"
-                      maxlength="500"
-                      :placeholder="`Option ${i + 1}`"
-                      :aria-invalid="errors[`options.${i}.label`] ? 'true' : undefined"
-                      :class="[input, 'h-10', inputClass(`options.${i}.label`)]"
-                    />
-                    <p v-if="errors[`options.${i}.label`]" class="mt-1 text-xs text-red-700">
-                      {{ errors[`options.${i}.label`] }}
-                    </p>
-                  </div>
-                  <span
-                    v-if="form.correct === i"
-                    class="mt-2.5 shrink-0 text-xs font-medium text-brand"
-                    aria-hidden="true"
-                    >✓ Correct answer</span
+          <fieldset>
+            <legend class="text-sm font-medium text-ink">Options</legend>
+            <p class="text-xs text-ink/70">
+              2–6 options. Select the correct answer. Students see the options in a shuffled order.
+            </p>
+            <ol class="mt-2 space-y-2">
+              <li v-for="(option, i) in form.options" :key="i" class="flex items-start gap-2">
+                <div class="flex h-10 items-center">
+                  <input
+                    :id="`${uid}-correct-${i}`"
+                    v-model="form.correct"
+                    type="radio"
+                    :name="`${uid}-correct`"
+                    :value="i"
+                    class="h-4 w-4 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  />
+                  <label :for="`${uid}-correct-${i}`" class="sr-only"
+                    >Option {{ i + 1 }} is the correct answer</label
                   >
-                  <button
-                    type="button"
-                    :disabled="form.options.length <= 2"
-                    :aria-label="`Remove option ${i + 1}`"
-                    class="h-10 shrink-0 rounded px-2 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700 disabled:opacity-40"
-                    @click="removeOption(i)"
+                </div>
+                <div class="flex-1">
+                  <label :for="`${uid}-options-${i}-label`" class="sr-only"
+                    >Option {{ i + 1 }} text</label
                   >
-                    Remove
-                  </button>
-                </li>
-              </ol>
-              <p v-if="errors.options" class="mt-1 text-sm text-red-700">{{ errors.options }}</p>
-              <button
-                type="button"
-                :disabled="form.options.length >= 6"
-                class="mt-2 rounded px-2 py-1 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
-                @click="addOption"
-              >
-                + Add option
-              </button>
-            </fieldset>
-          </template>
-
-          <template v-else>
-            <div>
-              <label :for="`${uid}-trait`" class="block text-sm font-medium text-ink">Trait</label>
-              <select
-                :id="`${uid}-trait`"
-                v-model="form.trait"
-                :aria-invalid="errors.trait ? 'true' : undefined"
-                :class="[input, 'mt-1.5 h-11 bg-white', inputClass('trait')]"
-              >
-                <option value="" disabled>Choose a trait</option>
-                <option v-for="t in TRAITS" :key="t" :value="t">{{ TRAIT_LABELS[t] }}</option>
-              </select>
-              <p v-if="errors.trait" class="mt-1 text-sm text-red-700">{{ errors.trait }}</p>
-            </div>
-            <div class="flex items-start gap-2">
-              <input
-                :id="`${uid}-reverse`"
-                v-model="form.reverseKeyed"
-                type="checkbox"
-                :aria-describedby="`${uid}-reverse-help`"
-                class="mt-0.5 h-4 w-4 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-              />
-              <div>
-                <label :for="`${uid}-reverse`" class="text-sm font-medium text-ink"
-                  >Reverse-keyed</label
+                  <input
+                    :id="`${uid}-options-${i}-label`"
+                    v-model="option.label"
+                    type="text"
+                    maxlength="500"
+                    :placeholder="`Option ${i + 1}`"
+                    :aria-invalid="errors[`options.${i}.label`] ? 'true' : undefined"
+                    :class="[input, 'h-10', inputClass(`options.${i}.label`)]"
+                  />
+                  <p v-if="errors[`options.${i}.label`]" class="mt-1 text-xs text-red-700">
+                    {{ errors[`options.${i}.label`] }}
+                  </p>
+                </div>
+                <span
+                  v-if="form.correct === i"
+                  class="mt-2.5 shrink-0 text-xs font-medium text-brand"
+                  aria-hidden="true"
+                  >✓ Correct answer</span
                 >
-                <p :id="`${uid}-reverse-help`" class="text-xs text-ink/70">
-                  Tick when agreeing means LESS of the trait (e.g. “Don’t talk a lot” for
-                  extraversion). The answer is scored 6 − x.
-                </p>
-              </div>
-            </div>
-          </template>
+                <button
+                  type="button"
+                  :disabled="form.options.length <= 2"
+                  :aria-label="`Remove option ${i + 1}`"
+                  class="h-10 shrink-0 rounded px-2 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700 disabled:opacity-40"
+                  @click="removeOption(i)"
+                >
+                  Remove
+                </button>
+              </li>
+            </ol>
+            <p v-if="errors.options" class="mt-1 text-sm text-red-700">{{ errors.options }}</p>
+            <button
+              type="button"
+              :disabled="form.options.length >= 6"
+              class="mt-2 rounded px-2 py-1 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
+              @click="addOption"
+            >
+              + Add option
+            </button>
+          </fieldset>
 
           <p v-if="generalError" role="alert" class="text-sm text-red-700">{{ generalError }}</p>
 
