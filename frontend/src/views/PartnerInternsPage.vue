@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import * as partnerApi from '@/api/partnerReports'
 import type { PartnerReportTab } from '@/api/partnerReports'
 import HoursBar from '@/components/monitoring/HoursBar.vue'
+import PartnerDtrVerifyPanel from '@/components/monitoring/PartnerDtrVerifyPanel.vue'
 import ReviewReportDialog from '@/components/monitoring/ReviewReportDialog.vue'
 import { errorMessage } from '@/lib/apiErrors'
 import { formatDate, formatHours, formatPeriod } from '@/lib/format'
@@ -21,6 +22,7 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const reviewing = ref<WeeklyReport | null>(null)
+const dtrPanel = ref<InstanceType<typeof PartnerDtrVerifyPanel> | null>(null)
 
 const tabs: { key: PartnerReportTab; label: string }[] = [
   { key: 'submitted', label: 'To sign' },
@@ -77,6 +79,7 @@ async function onDone(message: string): Promise<void> {
   notice.value = message
   error.value = null
   await loadAll()
+  await dtrPanel.value?.load() // a countersigned week leaves the open days
 }
 
 const STATUS: Record<string, { label: string; class: string }> = {
@@ -239,6 +242,9 @@ const th = 'px-4 py-2.5 font-medium'
         </nav>
       </div>
     </section>
+
+    <!-- Optional daily DTR verification -->
+    <PartnerDtrVerifyPanel ref="dtrPanel" />
 
     <!-- Interns -->
     <section :class="card" aria-labelledby="interns-title">

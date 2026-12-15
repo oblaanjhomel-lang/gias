@@ -39,7 +39,7 @@ class DashboardTest extends TestCase
         [$start, $end] = WeeklyReportService::periodFor($deployment->start_date, $week);
         WeeklyReport::create([
             'deployment_id' => $deployment->id, 'week_number' => $week, 'period_start' => $start, 'period_end' => $end,
-            'daily_hours' => ['mon' => 8], 'total_hours' => 8, 'tasks' => 'Routine tasks for the week.', 'status' => $status,
+            'total_hours' => 8, 'tasks' => 'Routine tasks for the week.', 'status' => $status,
         ]);
     }
 

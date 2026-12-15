@@ -1,15 +1,48 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import * as partnerApi from '@/api/partnerReports'
-import DailyHoursGrid from '@/components/monitoring/DailyHoursGrid.vue'
+import DtrTable from '@/components/monitoring/DtrTable.vue'
+import ReportNarrative from '@/components/monitoring/ReportNarrative.vue'
 import ReportStatusPill from '@/components/monitoring/ReportStatusPill.vue'
 import { useDialog } from '@/composables/useDialog'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
-import { formatPeriod } from '@/lib/format'
-import type { CloseImpact, WeeklyReport } from '@/types/monitoring'
+import { formatHours, formatMonth, formatPeriod } from '@/lib/format'
+import type { CloseImpact, DtrEntry, WeeklyReport } from '@/types/monitoring'
 
-/** Partner: review a weekly report; countersign or return it (submitted reports only). */
+/**
+ * Partner: review a weekly report (its DTR, tasks and learnings); countersign or return it
+ * (submitted reports only). Revision R5: the week's DTR replaces the typed hours.
+ */
 const props = defineProps<{ report: WeeklyReport }>()
+
+// The list row has no entries: load the report with its DTR.
+const entries = ref<DtrEntry[] | null>(null)
+const dtrError = ref<string | null>(null)
+onMounted(async () => {
+  try {
+    entries.value = (await partnerApi.getReport(props.report.id)).dtr_entries ?? []
+  } catch (e) {
+    dtrError.value = errorMessage(e, 'Could not load the DTR for this week.')
+  }
+})
+const lateCount = computed(() => entries.value?.filter((e) => e.late_entry).length ?? 0)
+
+/** The month(s) this week falls in, for "Download DTR (PDF)". */
+const months = computed(() => [
+  ...new Set([props.report.period_start.slice(0, 7), props.report.period_end.slice(0, 7)]),
+])
+const downloading = ref<string | null>(null)
+async function downloadDtr(month: string): Promise<void> {
+  downloading.value = month
+  error.value = null
+  try {
+    await partnerApi.downloadInternDtr(props.report.deployment_id, month)
+  } catch (e) {
+    error.value = errorMessage(e, 'Could not download the DTR.')
+  } finally {
+    downloading.value = null
+  }
+}
 const emit = defineEmits<{ close: []; done: [message: string] }>()
 
 const uid = useId()
@@ -137,7 +170,42 @@ useDialog(dialog, {
           >
             {{ error }}
           </div>
-          <DailyHoursGrid :report="report" />
+          <section aria-labelledby="dtr-heading">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h3
+                id="dtr-heading"
+                class="font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70 uppercase"
+              >
+                Daily Time Record · {{ formatHours(report.total_hours) }} h
+              </h3>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="month in months"
+                  :key="month"
+                  type="button"
+                  :disabled="downloading !== null"
+                  class="rounded-md border border-brand/40 px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60"
+                  @click="downloadDtr(month)"
+                >
+                  {{ downloading === month ? 'Preparing…' : 'Download DTR (PDF)' }}
+                  <span v-if="months.length > 1"> · {{ formatMonth(month) }}</span>
+                  <span v-else class="sr-only"> for {{ formatMonth(month) }}</span>
+                </button>
+              </div>
+            </div>
+            <p v-if="dtrError" class="mt-2 text-sm text-red-700">{{ dtrError }}</p>
+            <p v-else-if="entries === null" class="mt-2 text-sm text-ink/70">Loading DTR…</p>
+            <template v-else>
+              <p v-if="lateCount" class="mt-1 text-xs text-accent-ink">
+                {{ lateCount }} {{ lateCount === 1 ? 'day was' : 'days were' }} logged more than 3
+                days late.
+              </p>
+              <div class="mt-1">
+                <DtrTable :entries="entries" :caption="`Week ${report.week_number} DTR`" />
+              </div>
+            </template>
+          </section>
+          <ReportNarrative :report="report" />
           <p
             v-if="report.return_note && report.status === 'returned'"
             class="rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 text-sm text-ink"

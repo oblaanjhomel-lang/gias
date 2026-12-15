@@ -21,8 +21,10 @@ class AssistantUsageService
         $tz = config('gias.local_timezone', 'Asia/Manila');
         $toDate = $to ? CarbonImmutable::parse($to, $tz) : CarbonImmutable::now($tz);
         $fromDate = $from ? CarbonImmutable::parse($from, $tz) : $toDate->subDays(29);
-        $range = [$fromDate->startOfDay()->utc(), $toDate->endOfDay()->utc()];
-        $day = "to_char((m.created_at at time zone 'UTC') at time zone '{$tz}', 'YYYY-MM-DD')";
+        // Timestamps are stored as wall-clock time in app.timezone.
+        $appTz = config('app.timezone');
+        $range = [$fromDate->startOfDay()->setTimezone($appTz), $toDate->endOfDay()->setTimezone($appTz)];
+        $day = "to_char((m.created_at at time zone '{$appTz}') at time zone '{$tz}', 'YYYY-MM-DD')";
 
         $messages = DB::table('assistant_messages as m')
             ->join('assistant_conversations as c', 'c.id', '=', 'm.assistant_conversation_id')

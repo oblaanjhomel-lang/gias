@@ -40,6 +40,7 @@ In All deployments, open the intern. If hours are short or the final evaluation 
 **Reopen or close a deployment**
 - Reopen a closed deployment with a reason (10–500 characters). The partner sees it again until it closes; other Admins are notified.
 - On a reopened deployment, Close now works when every closing condition holds, and signed reports can be unlocked for correction with a note.
+- Weekly hours come from each intern's Daily Time Record. In All deployments, open a deployment and choose the DTR tab to see a month (with late entries, and days the partner verified or flagged, marked) or download it as a PDF.
 
 **Export data**
 Evaluations has a CSV export; Analytics has deployment, partner, program and algorithm reports; Recommendations exports placements and feedback.

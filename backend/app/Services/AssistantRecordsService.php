@@ -32,6 +32,7 @@ class AssistantRecordsService
         private readonly AssessmentStatusService $assessmentStatus,
         private readonly DeploymentMonitoringService $monitoring,
         private readonly RecipientService $recipients,
+        private readonly DtrService $dtr,
     ) {}
 
     /**
@@ -104,7 +105,7 @@ class AssistantRecordsService
      *
      * @throws ModelNotFoundException outside the viewer's scope
      */
-    public function studentSummary(User $viewer, string $studentNumber): array
+    public function studentSummary(User $viewer, string $studentNumber, ?string $month = null): array
     {
         $student = $this->studentsInScope($viewer)
             ->whereRaw('lower(student_number) = ?', [mb_strtolower(trim($studentNumber))])
@@ -139,6 +140,8 @@ class AssistantRecordsService
                 ->map(fn (Skill $s) => ['skill' => $s->name, 'level' => AttemptService::LEVEL_LABELS[(int) $s->pivot->level] ?? $s->pivot->level])
                 ->all(),
             'deployment' => $deployment ? $this->deploymentBrief($deployment) : null,
+            // Revision R5: the month's Daily Time Record, when asked for.
+            'dtr_month' => $deployment && $month ? $this->dtr->monthSummary($deployment, $month) : null,
             'link' => $student->user->status === UserStatus::Pending ? "{$prefix}/approvals" : "{$prefix}/monitoring",
         ];
     }

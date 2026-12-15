@@ -1,9 +1,12 @@
 import http from '@/lib/http'
+import { saveDownload } from '@/lib/download'
 import type { PaginationMeta, Program } from '@/types/accounts'
 import type {
   CloseCheck,
   CloseImpact,
   DeploymentDetail,
+  DtrEntry,
+  DtrMonthMeta,
   MonitoringFilter,
   MonitoringRow,
   MonitoringSummary,
@@ -99,6 +102,27 @@ export async function closeNow(id: number): Promise<DeploymentDetail> {
     `/api/monitoring/deployments/${id}/close-now`,
   )
   return data.data
+}
+
+/** Revision R5: a deployment's DTR for a month (YYYY-MM). */
+export async function getDtr(
+  id: number,
+  month: string,
+): Promise<{ entries: DtrEntry[]; meta: DtrMonthMeta }> {
+  const { data } = await http.get<{ data: DtrEntry[]; meta: DtrMonthMeta }>(
+    `/api/monitoring/deployments/${id}/dtr`,
+    { params: { month } },
+  )
+  return { entries: data.data, meta: data.meta }
+}
+
+/** Revision R5: the month's DTR as a PDF. */
+export async function downloadDtr(id: number, month: string): Promise<void> {
+  const response = await http.get<Blob>(`/api/monitoring/deployments/${id}/dtr/pdf`, {
+    params: { month },
+    responseType: 'blob',
+  })
+  saveDownload(response, `dtr-${month}.pdf`)
 }
 
 /** Revision R3: unlock a signed report for correction (signed → returned, with a note). */

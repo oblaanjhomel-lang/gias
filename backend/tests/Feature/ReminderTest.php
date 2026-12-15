@@ -60,7 +60,7 @@ class ReminderTest extends TestCase
         [$start, $end] = WeeklyReportService::periodFor($this->deployment->start_date, $week);
         WeeklyReport::unguarded(fn () => WeeklyReport::create([
             'deployment_id' => $this->deployment->id, 'week_number' => $week, 'period_start' => $start, 'period_end' => $end,
-            'daily_hours' => ['mon' => $hours], 'total_hours' => $hours, 'tasks' => 'Routine tasks for the week.',
+            'total_hours' => $hours, 'tasks' => 'Routine tasks for the week.',
             'status' => $status, 'submitted_at' => $submittedAt ?? now(),
         ]));
     }

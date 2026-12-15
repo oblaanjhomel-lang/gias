@@ -20,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\BuildsRecommendationFixtures;
+use Tests\Concerns\CreatesDtrEntries;
 use Tests\TestCase;
 
 /**
@@ -31,6 +32,7 @@ use Tests\TestCase;
 class DeploymentClosureTest extends TestCase
 {
     use BuildsRecommendationFixtures;
+    use CreatesDtrEntries;
     use RefreshDatabase;
 
     private IndustryPartner $host;
@@ -54,24 +56,15 @@ class DeploymentClosureTest extends TestCase
         ]);
     }
 
-    /**
-     * @param  array<string, float>  $hours
-     * @return array<string, float>
-     */
-    private static function week(array $hours): array
-    {
-        return $hours + ['mon' => 0, 'tue' => 0, 'wed' => 0, 'thu' => 0, 'fri' => 0, 'sat' => 0, 'sun' => 0];
-    }
-
     private function report(int $week, float $hours, WeeklyReportStatus $status = WeeklyReportStatus::Signed): WeeklyReport
     {
         [$start, $end] = WeeklyReportService::periodFor($this->deployment->start_date, $week);
 
-        return WeeklyReport::create([
+        return $this->withDtr(WeeklyReport::create([
             'deployment_id' => $this->deployment->id, 'week_number' => $week, 'period_start' => $start, 'period_end' => $end,
-            'daily_hours' => ['mon' => $hours], 'total_hours' => $hours, 'tasks' => 'Routine tasks for the week.',
+            'total_hours' => $hours, 'tasks' => 'Routine tasks for the week.',
             'status' => $status, 'submitted_at' => $status === WeeklyReportStatus::Draft ? null : now(),
-        ]);
+        ]), $hours);
     }
 
     private function finalEvaluation(EvaluationStatus $status = EvaluationStatus::Reviewed): Evaluation
@@ -189,15 +182,16 @@ class DeploymentClosureTest extends TestCase
         $this->as($this->host->user)->postJson("/api/partner/reports/{$fix->id}/return", ['note' => 'Please log Friday too.'])->assertOk();
         $this->assertSame(DeploymentStatus::Completed, $this->deploymentStatus()); // 90 h: still short
 
-        // A returned report can still be corrected and resubmitted on a COMPLETED deployment...
-        $this->as($this->intern->user)->putJson("/api/student/reports/{$fix->id}", [
-            'daily_hours' => self::week(['mon' => 6, 'fri' => 4]), 'tasks' => 'Routine tasks for the week, with Friday.', 'learnings' => null,
-        ])->assertOk()->assertJsonPath('data.total_hours', 10);
+        // A returned week can still be corrected (DTR and report) and resubmitted on a COMPLETED deployment...
+        $this->as($this->intern->user)->putJson('/api/student/dtr/2026-09-11', ['am_in' => '08:00', 'am_out' => '12:00'])->assertCreated();
+        $this->putJson("/api/student/reports/{$fix->id}", ['tasks' => 'Routine tasks for the week, with Friday.', 'learnings' => null])
+            ->assertOk()->assertJsonPath('data.total_hours', 10);
         $this->postJson("/api/student/reports/{$fix->id}/submit")->assertOk();
-        // ...but no new report can be started on it.
-        $this->postJson('/api/student/reports', [
-            'week_number' => 3, 'daily_hours' => self::week(['mon' => 8]), 'tasks' => 'Trying to add another week.',
-        ])->assertUnprocessable()->assertJsonValidationErrors('deployment');
+        // ...but no new report (or DTR day in another week) can be started on it.
+        $this->postJson('/api/student/reports', ['week_number' => 3, 'tasks' => 'Trying to add another week.'])
+            ->assertUnprocessable()->assertJsonValidationErrors('deployment');
+        $this->putJson('/api/student/dtr/2026-09-15', ['am_in' => '08:00', 'am_out' => '12:00'])
+            ->assertUnprocessable()->assertJsonValidationErrors('deployment');
 
         $this->as($this->host->user)->postJson("/api/partner/reports/{$fix->id}/sign")->assertOk();
 
@@ -376,14 +370,17 @@ class DeploymentClosureTest extends TestCase
         $closed = ['deployment' => 'This deployment is closed.'];
 
         $this->as($this->intern->user);
-        $this->putJson("/api/student/reports/{$returned->id}", [
-            'daily_hours' => self::week(['mon' => 8]), 'tasks' => 'Trying to fix it after closing.',
-        ])->assertUnprocessable()->assertJsonValidationErrors($closed);
+        $this->putJson("/api/student/reports/{$returned->id}", ['tasks' => 'Trying to fix it after closing.'])
+            ->assertUnprocessable()->assertJsonValidationErrors($closed);
         $this->postJson("/api/student/reports/{$returned->id}/submit")->assertUnprocessable()->assertJsonValidationErrors($closed);
         $this->deleteJson("/api/student/reports/{$returned->id}")->assertUnprocessable()->assertJsonValidationErrors($closed);
-        $this->postJson('/api/student/reports', [
-            'week_number' => 3, 'daily_hours' => self::week(['mon' => 8]), 'tasks' => 'A brand new week of tasks.',
-        ])->assertUnprocessable()->assertJsonValidationErrors('deployment');
+        $this->postJson('/api/student/reports', ['week_number' => 3, 'tasks' => 'A brand new week of tasks.'])
+            ->assertUnprocessable()->assertJsonValidationErrors('deployment');
+        // Revision R5: the returned week's DTR is closed too.
+        $day = $returned->period_start->toDateString();
+        $this->putJson("/api/student/dtr/{$day}", ['am_in' => '08:00', 'am_out' => '12:00'])
+            ->assertUnprocessable()->assertJsonValidationErrors($closed);
+        $this->deleteJson("/api/student/dtr/{$day}")->assertUnprocessable()->assertJsonValidationErrors($closed);
 
         $this->as($this->coordinator);
         $this->postJson("/api/evaluations/{$final->id}/reopen")->assertUnprocessable()->assertJsonValidationErrors($closed);

@@ -20,9 +20,15 @@ GIAS connects your company with DNSC students for OJT. OJT Coordinators place in
 
 **Countersign or return a weekly report**
 1. Open Our interns. Reports waiting for you are under "To sign".
-2. Open a report to see the daily hours, tasks and learnings.
+2. Open a report to see the week's Daily Time Record (arrival and departure times per day, with "Late entry" marks), the tasks and the learnings. You can download the intern's monthly DTR as a PDF from there.
 3. Choose Countersign, or Return with a note (at least 10 characters) telling the intern what to fix.
 If signing (or returning) would complete the intern's OJT, you'll see a notice first, and the button says "Countersign and close".
+
+**Verify DTR days as they're logged (optional)**
+1. Open Our interns and scroll to "Daily time records". It lists every day your interns logged in a week you haven't countersigned yet.
+2. Choose Verify on a day (or "Verify all" for an intern). A verified day is locked for the intern; choose Undo if it needs a correction.
+3. Choose Flag to ask the intern to fix a day, with a note (at least 5 characters). They can't submit that week until they fix the day, or until you verify it.
+Countersigning the weekly report confirms all of its days anyway, so daily checks are optional.
 
 **Evaluate an intern**
 1. Open Evaluate interns. An evaluation opens when the intern reaches its hours threshold.

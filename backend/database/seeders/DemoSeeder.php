@@ -16,6 +16,7 @@ use App\Models\Assessment;
 use App\Models\AssessmentAttempt;
 use App\Models\Deployment;
 use App\Models\DeploymentStatusEvent;
+use App\Models\DtrEntry;
 use App\Models\Evaluation;
 use App\Models\IndustryPartner;
 use App\Models\Program;
@@ -25,6 +26,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Models\WeeklyReport;
 use App\Services\AttemptService;
+use App\Services\DtrService;
 use App\Services\EvaluationService;
 use App\Services\WeeklyReportService;
 use App\Support\AcademicTerm;
@@ -547,12 +549,11 @@ class DemoSeeder extends Seeder
 
     private const OVERDUE = [7, 8, 9];
 
-    private const DAY_PATTERNS = [
-        [8, 8, 7.5, 8, 7],
-        [8, 7.5, 8, 8, 8],
-        [7, 8, 8, 7.5, 8],
-        [8, 8, 8, 7, 7.5],
-    ];
+    /** Revision R5: Philippine holidays in the demo terms. Most interns don't log them; some work a half day. */
+    private const HOLIDAYS = ['2026-06-12', '2026-08-21', '2026-08-31', '2026-11-02', '2026-11-30'];
+
+    /** Revision R5: these interns logged one day of week 3 late (the "Late entry" chip). */
+    private const LATE_ENTRY_STUDENTS = [21, 22, 23];
 
     private const TASKS = [
         'Encoded field survey data into the office database and cleaned duplicate records.',
@@ -576,13 +577,14 @@ class DemoSeeder extends Seeder
 
     /**
      * Weekly reports for the demo deployments, using the same week-period rule as the API.
+     * Revision R5: each report's hours are its week's DTR entries (total_hours = their sum).
      * "L" is the last week that has fully ended (local calendar):
      *  - most: weeks 1..L−1 signed (latest ends 8–14 days ago, so on track)
      *  - AWAITING_SIGNATURE: 1..L−1 signed, week L submitted
      *  - RETURNED: 1..L−1 signed, week L returned with a note
      *  - OVERDUE: only 1..L−3 signed (latest ends 22–28 days ago)
-     *  - COMPLETED_STUDENTS: weeks 1..13 signed at 40 h (520 h ≥ 486); ONE_SIGNATURE_AWAY's
-     *    week 13 is still submitted (480 h signed)
+     *  - COMPLETED_STUDENTS: weeks 1..13 signed, exact 8-hour weekdays (520 h ≥ 486);
+     *    ONE_SIGNATURE_AWAY's week 13 is still submitted (480 h signed)
      *
      * @param  list<Deployment>  $deployments
      */
@@ -592,8 +594,9 @@ class DemoSeeder extends Seeder
 
         foreach ($deployments as $i => $deployment) {
             $partnerUserId = $deployment->industryPartner->user_id;
+            $completed = $deployment->status === DeploymentStatus::Completed;
 
-            if ($deployment->status === DeploymentStatus::Completed) {
+            if ($completed) {
                 $plan = array_fill_keys(range(1, 13), WeeklyReportStatus::Signed);
                 if ($i === self::ONE_SIGNATURE_AWAY) {
                     $plan[13] = WeeklyReportStatus::Submitted;
@@ -614,17 +617,25 @@ class DemoSeeder extends Seeder
                 }
             }
 
+            $mode = match (true) {
+                $completed => 'exact',
+                in_array($i, self::FINAL_READY, true) => 'saturdays',
+                default => 'varied',
+            };
+
+            DtrEntry::query()->where('deployment_id', $deployment->id)->delete();
+            $entries = [];
+
             foreach ($plan as $week => $status) {
                 [$start, $end] = WeeklyReportService::periodFor($deployment->start_date, $week);
-                $hours = $this->demoHours($i, $week, $deployment->status === DeploymentStatus::Completed);
+                $days = $this->demoWeek($i, $week, $start, $mode);
 
-                WeeklyReport::updateOrCreate(
+                $report = WeeklyReport::updateOrCreate(
                     ['deployment_id' => $deployment->id, 'week_number' => $week],
                     [
                         'period_start' => $start,
                         'period_end' => $end,
-                        'daily_hours' => $hours,
-                        'total_hours' => array_sum($hours),
+                        'total_hours' => round(array_sum(array_column($days, 'minutes')) / 60, 2),
                         'tasks' => self::TASKS[($i + $week) % count(self::TASKS)],
                         'learnings' => self::LEARNINGS[($i + $week) % count(self::LEARNINGS)],
                         'status' => $status,
@@ -634,9 +645,14 @@ class DemoSeeder extends Seeder
                         'return_note' => $status === WeeklyReportStatus::Returned ? self::RETURN_NOTE : null,
                     ],
                 );
-            }
 
-            // Re-runs on a later day: drop weeks the plan no longer has.
+                foreach ($days as $day) {
+                    $entries[] = ['deployment_id' => $deployment->id, 'weekly_report_id' => $report->id] + $day;
+                }
+            }
+            DB::table('dtr_entries')->insert($entries);
+
+            // Re-runs on a later day: drop weeks the plan no longer has (their entries cascade).
             WeeklyReport::query()
                 ->where('deployment_id', $deployment->id)
                 ->whereNotIn('week_number', array_keys($plan) ?: [0])
@@ -645,24 +661,76 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Realistic 7–8 h weekdays, a Saturday half-day every fourth week, Sundays off.
+     * One week of DTR rows (dtr_entries columns, without the ids). Modes:
+     *  - exact: 08:00–12:00 / 13:00–17:00 on weekdays (the completed summer interns: 40 h)
+     *  - saturdays: exact weekdays plus Saturday 08:00–12:30 (interns who need an open FINAL
+     *    evaluation: 44.5 h weeks, 445 h ≥ 90 % of 486)
+     *  - varied: weekdays 08:00–12:00 / 13:00–17:00 ± 15 min, some half days and field work, a
+     *    Saturday morning every fourth week, holidays mostly off (a few half days with "Holiday")
+     * Deterministic (crc32 of index and date), so mt_rand's sequence is untouched.
      *
-     * @return array<string, float>
+     * @return list<array<string, mixed>>
      */
-    private function demoHours(int $index, int $week, bool $fullWeeks): array
+    private function demoWeek(int $index, int $week, CarbonImmutable $start, string $mode): array
     {
-        // Interns who need an open FINAL evaluation (≥ 90% of 486 h) work Saturday mornings too.
-        if (in_array($index, self::FINAL_READY, true)) {
-            return ['mon' => 8.0, 'tue' => 8.0, 'wed' => 8.0, 'thu' => 8.0, 'fri' => 8.0, 'sat' => 4.5, 'sun' => 0.0];
+        $rows = [];
+
+        for ($d = 0; $d < 7; $d++) {
+            $date = $start->addDays($d);
+            $ymd = $date->toDateString();
+            $hash = crc32("{$index}|{$ymd}");
+            $remarks = null;
+            $times = null;
+
+            if ($date->isSunday()) {
+                continue;
+            }
+
+            if ($mode !== 'varied') {
+                if ($date->isSaturday()) {
+                    $times = $mode === 'saturdays' ? ['08:00', '12:30', null, null] : null;
+                } else {
+                    $times = ['08:00', '12:00', '13:00', '17:00'];
+                }
+            } elseif ($date->isSaturday()) {
+                $times = ($index + $week) % 4 === 0 ? ['08:00', '12:00', null, null] : null;
+            } elseif (in_array($ymd, self::HOLIDAYS, true)) {
+                [$times, $remarks] = $index % 3 === 0 ? [['08:00', '12:00', null, null], 'Holiday: reported for a half day'] : [null, null];
+            } elseif ($hash % 17 === 0) {
+                [$times, $remarks] = [['08:00', '12:00', null, null], 'Half day: afternoon class at DNSC'];
+            } else {
+                $arrive = 465 + 5 * ($hash % 7);            // 07:45–08:15
+                $leave = 1020 + 5 * (intdiv($hash, 7) % 4); // 17:00–17:15
+                $times = [self::clock($arrive), '12:00', '13:00', self::clock($leave)];
+                $remarks = $hash % 23 === 1 ? 'Field work at client site' : null;
+            }
+
+            if ($times === null) {
+                continue;
+            }
+
+            $fields = array_combine(DtrEntry::TIME_FIELDS, $times);
+            $late = in_array($index, self::LATE_ENTRY_STUDENTS, true) && $week === 3 && $date->isWednesday();
+            $loggedAt = $date->setTime(17, 30)->addDays($late ? 5 : 0);
+
+            $rows[] = [
+                'log_date' => $ymd,
+                ...$fields,
+                'minutes' => DtrService::minutes($fields),
+                'remarks' => $remarks,
+                'late_entry' => $late,
+                'created_at' => $loggedAt,
+                'updated_at' => $loggedAt,
+            ];
         }
 
-        $weekdays = $fullWeeks ? [8, 8, 8, 8, 8] : self::DAY_PATTERNS[($index + $week) % count(self::DAY_PATTERNS)];
+        return $rows;
+    }
 
-        return [
-            'mon' => $weekdays[0], 'tue' => $weekdays[1], 'wed' => $weekdays[2], 'thu' => $weekdays[3], 'fri' => $weekdays[4],
-            'sat' => ! $fullWeeks && ($index + $week) % 4 === 0 ? 4.0 : 0.0,
-            'sun' => 0.0,
-        ];
+    /** 465 → "07:45" */
+    private static function clock(int $minutes): string
+    {
+        return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 
     // Evaluations (Module 7)
@@ -889,6 +957,7 @@ class DemoSeeder extends Seeder
         $snapshot = json_encode(collect($criteria)->map(fn (string $label, string $key) => ['key' => $key, 'label' => $label])->values()->all());
         $now = now();
         $reports = [];
+        $entries = [];
         $evaluations = [];
         $n = 0;
 
@@ -947,14 +1016,14 @@ class DemoSeeder extends Seeder
 
                 for ($week = 1; $week <= 13; $week++) {
                     [$from, $to] = WeeklyReportService::periodFor($start, $week);
-                    $days = self::DAY_PATTERNS[($n + $week) % count(self::DAY_PATTERNS)];
+                    $days = $this->demoWeek(1000 + $n, $week, $from, 'varied');
+                    $entries["{$deployment->id}:{$week}"] = $days;
                     $reports[] = [
                         'deployment_id' => $deployment->id,
                         'week_number' => $week,
                         'period_start' => $from->toDateString(),
                         'period_end' => $to->toDateString(),
-                        'daily_hours' => json_encode(array_combine(['mon', 'tue', 'wed', 'thu', 'fri'], $days) + ['sat' => 0, 'sun' => 0]),
-                        'total_hours' => array_sum($days),
+                        'total_hours' => round(array_sum(array_column($days, 'minutes')) / 60, 2),
                         'tasks' => self::TASKS[($n + $week) % count(self::TASKS)],
                         'learnings' => null,
                         'status' => WeeklyReportStatus::Signed->value,
@@ -994,6 +1063,21 @@ class DemoSeeder extends Seeder
         foreach (array_chunk($reports, 500) as $chunk) {
             DB::table('weekly_reports')->insert($chunk);
         }
+
+        // Revision R5: each alumni week's DTR entries, attached to the report ids just inserted.
+        $rows = [];
+        foreach (array_chunk(array_unique(array_column($reports, 'deployment_id')), 500) as $ids) {
+            $inserted = DB::table('weekly_reports')->whereIn('deployment_id', $ids)->get(['id', 'deployment_id', 'week_number']);
+            foreach ($inserted as $report) {
+                foreach ($entries["{$report->deployment_id}:{$report->week_number}"] ?? [] as $day) {
+                    $rows[] = ['deployment_id' => $report->deployment_id, 'weekly_report_id' => $report->id] + $day;
+                }
+            }
+        }
+        foreach (array_chunk($rows, 1000) as $chunk) {
+            DB::table('dtr_entries')->insert($chunk);
+        }
+
         foreach (array_chunk($evaluations, 500) as $chunk) {
             DB::table('evaluations')->insert($chunk);
         }

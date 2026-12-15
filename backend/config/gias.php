@@ -32,6 +32,13 @@ return [
         'overdue_days' => 14,
     ],
 
+    // Revision R5: Daily Time Record. Minutes above the cap answer 422. An entry logged more than
+    // late_entry_days after its date is flagged "Late entry" (informational, never blocked).
+    'dtr' => [
+        'max_minutes_per_day' => 720,
+        'late_entry_days' => 3,
+    ],
+
     // Intern evaluations (Industry Partner rates, OJT Coordinator reviews).
     'evaluation' => [
         // Ordered. Keys are stored in evaluations.ratings; labels are snapshotted at submit.

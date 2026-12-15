@@ -22,13 +22,16 @@ class StudentAssistantTools extends AssistantToolset
         private readonly AssessmentStatusService $assessmentStatus,
         private readonly SkillService $skills,
         private readonly EvaluationService $evaluations,
+        private readonly DtrService $dtr,
     ) {}
 
     public function definitions(): array
     {
         return [
             self::tool('get_my_profile', 'The student\'s own account: name, program, student number and account status. Use for questions about their own registration or account.'),
-            self::tool('get_my_deployment', 'The student\'s own OJT deployment: host company, supervisor contact, OJT Coordinator, status (active, completed, closed, reopened), signed / pending / required hours and whether a weekly report is overdue. Use for questions about hours or their placement.'),
+            self::tool('get_my_deployment', 'The student\'s own OJT deployment: host company, supervisor contact, OJT Coordinator, status (active, completed, closed, reopened), signed / pending / required hours and whether a weekly report is overdue. Use for questions about hours or their placement. With a month, also that month\'s Daily Time Record summary.', [
+                'month' => self::monthInput(),
+            ]),
             self::tool('get_my_weekly_reports', 'The student\'s own weekly reports (newest first): week, period, hours, status and any return note. Optionally only one status.', [
                 'status' => self::enum(['draft', 'submitted', 'signed', 'returned'], 'Only reports with this status.'),
             ]),
@@ -54,6 +57,7 @@ class StudentAssistantTools extends AssistantToolset
     /** @return array<string, mixed> */
     protected function getMyDeployment(User $user, array $input): array
     {
+        $month = self::month($input);
         try {
             $data = $this->monitoring->forStudent($user);
         } catch (NotFoundHttpException) {
@@ -87,6 +91,8 @@ class StudentAssistantTools extends AssistantToolset
             ],
             'overdue' => $progress['is_overdue'],
             'last_report_period_end' => $progress['last_report_period_end'],
+            // Revision R5: the month's Daily Time Record, when asked for.
+            'dtr_month' => $month ? $this->dtr->monthSummary($d, $month) : null,
             'link' => '/student/deployment',
         ];
     }

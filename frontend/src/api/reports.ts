@@ -1,5 +1,6 @@
 import http from '@/lib/http'
 import { filterParams } from '@/api/analytics'
+import { saveDownload } from '@/lib/download'
 import type { AnalyticsFilters, ReportFormat, ReportType } from '@/types/analytics'
 
 /**
@@ -15,17 +16,5 @@ export async function download(
     params: { ...filterParams(filters), format },
     responseType: 'blob',
   })
-
-  const disposition = String(response.headers['content-disposition'] ?? '')
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
-  const filename = match?.[1] ? decodeURIComponent(match[1]) : `gias-${type}.${format}`
-
-  const url = URL.createObjectURL(response.data)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  saveDownload(response, `gias-${type}.${format}`)
 }

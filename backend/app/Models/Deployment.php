@@ -52,6 +52,16 @@ class Deployment extends Model
     }
 
     /**
+     * Revision R5: Daily Time Record entries.
+     *
+     * @return HasMany<DtrEntry, $this>
+     */
+    public function dtrEntries(): HasMany
+    {
+        return $this->hasMany(DtrEntry::class);
+    }
+
+    /**
      * @return HasMany<Evaluation, $this>
      */
     public function evaluations(): HasMany

@@ -6,23 +6,87 @@ export type DeploymentStatus = 'active' | 'completed' | 'closed' | 'withdrawn'
 
 export type ReportStatus = 'draft' | 'submitted' | 'signed' | 'returned'
 
-export type Day = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
-
-export const DAYS: Day[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-
-export const DAY_LABELS: Record<Day, string> = {
-  mon: 'Mon',
-  tue: 'Tue',
-  wed: 'Wed',
-  thu: 'Thu',
-  fri: 'Fri',
-  sat: 'Sat',
-  sun: 'Sun',
+/** Revision R5: one Daily Time Record day (DtrEntryResource). Times are HH:MM (24-hour). */
+export interface DtrEntry {
+  /** Y-m-d */
+  date: string
+  /** "Mon" … "Sun" */
+  weekday: string
+  am_in: string | null
+  am_out: string | null
+  pm_in: string | null
+  pm_out: string | null
+  minutes: number
+  hours: number
+  remarks: string | null
+  /** Logged more than 3 days after the day (informational). */
+  late_entry: boolean
+  week_number?: number
+  /**
+   * Optional daily verification by the on-site supervisor: verified (the day, or its week was
+   * countersigned), flagged for the student to fix, or pending.
+   */
+  verification?: DtrVerification
+  /** When the supervisor verified this day (null if not, or only through the countersignature). */
+  verified_at: string | null
+  /** What the supervisor asked the student to fix (flagged days only). */
+  flag_note: string | null
+  /** The signed-in student can still change it. Always false for other roles. */
+  editable: boolean
 }
 
-export type DailyHours = Record<Day, number>
+export type DtrVerification = 'verified' | 'flagged' | 'pending'
 
-export const MAX_WEEK_HOURS = 60
+/** GET /api/partner/dtr: a day still open for verification, with its intern. */
+export interface PartnerDtrDay extends DtrEntry {
+  deployment_id: number
+  intern: { name: string; student_number: string }
+}
+
+export interface PartnerDtrCounts {
+  pending: number
+  flagged: number
+  verified: number
+}
+
+/** PUT /api/student/dtr/{date}. Fill a whole pair (in + out) or leave both null. */
+export interface DtrEntryPayload {
+  am_in: string | null
+  am_out: string | null
+  pm_in: string | null
+  pm_out: string | null
+  remarks: string | null
+}
+
+interface DtrDeploymentMeta {
+  deployment_id: number
+  deployment_status: DeploymentStatus
+  start_date: string
+  end_date: string | null
+  /** Today on the local (Philippine) calendar, Y-m-d. */
+  today: string
+}
+
+/** GET /api/student/dtr?week=N */
+export interface DtrWeekMeta extends DtrDeploymentMeta {
+  week: { week_number: number; period_start: string; period_end: string }
+  report: {
+    id: number
+    status: ReportStatus
+    total_hours: number
+    return_note: string | null
+  } | null
+  /** The student can still log days in this week. */
+  editable: boolean
+}
+
+/** GET …/dtr?month=YYYY-MM */
+export interface DtrMonthMeta extends DtrDeploymentMeta {
+  month: string
+  days_logged: number
+  total_hours: number
+  late_entries: number
+}
 
 export interface WeeklyReport {
   id: number
@@ -31,9 +95,10 @@ export interface WeeklyReport {
   /** Y-m-d, computed by the server. */
   period_start: string
   period_end: string
-  daily_hours: DailyHours
+  /** Revision R5: the sum of the week's DTR entries, computed by the server. */
   total_hours: number
-  tasks: string
+  /** Null on a draft the server created for a DTR entry, until the student writes them. */
+  tasks: string | null
   learnings: string | null
   status: ReportStatus
   submitted_at: string | null
@@ -42,6 +107,8 @@ export interface WeeklyReport {
   return_note: string | null
   /** Partner lists only. */
   intern?: { name: string; program: string | null } | null
+  /** Partner report view only: the week's DTR. */
+  dtr_entries?: DtrEntry[]
 }
 
 export type MonitoringStatus = 'active' | 'overdue' | 'completed' | 'closed' | 'withdrawn'
@@ -183,8 +250,8 @@ export interface PartnerIntern {
   reopened: ReopenBanner | null
 }
 
+/** Revision R5: tasks and learnings only; the hours come from the week's DTR. */
 export interface ReportPayload {
-  daily_hours: DailyHours
   tasks: string
   learnings: string | null
 }

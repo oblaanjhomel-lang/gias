@@ -5,6 +5,8 @@ import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import type { PaginationMeta } from '@/types/accounts'
 import type {
   DeploymentDetail,
+  DtrEntry,
+  DtrMonthMeta,
   MonitoringFilter,
   MonitoringRow,
   MonitoringSummary,
@@ -33,6 +35,13 @@ export const useMonitoringStore = defineStore('monitoring', {
     detail: null as DeploymentDetail | null,
     loadingDetail: false,
     working: false,
+
+    /** Revision R5: the slide-over's DTR tab (one month at a time). */
+    dtrMonth: '',
+    dtrEntries: [] as DtrEntry[],
+    dtrMeta: null as DtrMonthMeta | null,
+    loadingDtr: false,
+    dtrError: null as string | null,
 
     notice: null as string | null,
     error: null as string | null,
@@ -121,6 +130,40 @@ export const useMonitoringStore = defineStore('monitoring', {
     close(): void {
       this.selectedId = null
       this.detail = null
+      this.dtrMonth = ''
+      this.dtrEntries = []
+      this.dtrMeta = null
+      this.dtrError = null
+    },
+
+    /** Revision R5: the open deployment's DTR for a month (YYYY-MM). */
+    async loadDtr(month: string): Promise<void> {
+      const id = this.detail?.id
+      if (!id) return
+      this.dtrMonth = month
+      this.loadingDtr = true
+      this.dtrError = null
+      try {
+        const result = await monitoringApi.getDtr(id, month)
+        if (this.detail?.id !== id || this.dtrMonth !== month) return
+        this.dtrEntries = result.entries
+        this.dtrMeta = result.meta
+      } catch (e) {
+        this.dtrError = errorMessage(e, 'Could not load the DTR.')
+      } finally {
+        this.loadingDtr = false
+      }
+    },
+
+    /** Error message, or null on success. */
+    async downloadDtr(): Promise<string | null> {
+      if (!this.detail || !this.dtrMonth) return null
+      try {
+        await monitoringApi.downloadDtr(this.detail.id, this.dtrMonth)
+        return null
+      } catch (e) {
+        return errorMessage(e, 'Could not download the DTR.')
+      }
     },
 
     /** Returns an error message, or null on success. */

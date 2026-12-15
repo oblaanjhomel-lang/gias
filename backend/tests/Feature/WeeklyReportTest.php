@@ -11,6 +11,7 @@ use App\Models\Deployment;
 use App\Models\IndustryPartner;
 use App\Models\Student;
 use App\Models\WeeklyReport;
+use App\Services\WeeklyReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\Concerns\BuildsRecommendationFixtures;
@@ -34,7 +35,7 @@ class WeeklyReportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->travelTo('2026-11-17 02:00:00'); // 10:00 in Manila
+        $this->travelTo('2026-11-17 02:00:00'); // app.timezone is Asia/Manila
         $this->setUpFixtures();
 
         $this->student = $this->student($this->bsit, self::TAGUM, name: 'Juan Intern');
@@ -47,10 +48,26 @@ class WeeklyReportTest extends TestCase
     {
         return array_replace_recursive([
             'week_number' => 1,
-            'daily_hours' => ['mon' => 8, 'tue' => 8, 'wed' => 8, 'thu' => 8, 'fri' => 7.5, 'sat' => 0, 'sun' => 0],
             'tasks' => 'Set up the network printers and documented the IP plan.',
             'learnings' => 'How DHCP reservations work.',
         ], $overrides);
+    }
+
+    /**
+     * Revision R5: log the week's first five days in the DTR as the student (8, 8, 8, 8, 7.5 h).
+     */
+    private function logWeek(int $week): void
+    {
+        [$start] = WeeklyReportService::periodFor($this->deployment->start_date, $week);
+        $this->asStudent();
+        foreach ([0, 1, 2, 3] as $day) {
+            $this->putJson('/api/student/dtr/'.$start->addDays($day)->toDateString(), [
+                'am_in' => '08:00', 'am_out' => '12:00', 'pm_in' => '13:00', 'pm_out' => '17:00',
+            ])->assertSuccessful();
+        }
+        $this->putJson('/api/student/dtr/'.$start->addDays(4)->toDateString(), [
+            'am_in' => '08:00', 'am_out' => '12:00', 'pm_in' => '13:00', 'pm_out' => '16:30',
+        ])->assertSuccessful();
     }
 
     private function asStudent(): static
@@ -100,24 +117,19 @@ class WeeklyReportTest extends TestCase
             ->assertJsonValidationErrors('deployment');
     }
 
-    public function test_daily_hours_validation_and_server_side_total(): void
+    /** Revision R5: replaces the typed daily-hours test; the total now comes from the DTR. */
+    public function test_tasks_validation_and_server_side_total_from_the_dtr(): void
     {
         $this->asStudent();
-
-        $this->postJson('/api/student/reports', $this->payload(['daily_hours' => ['mon' => 12.5, 'tue' => 7.3]]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['daily_hours.mon', 'daily_hours.tue' => 'steps of 0.5']);
-
-        $this->postJson('/api/student/reports', $this->payload([
-            'daily_hours' => ['mon' => 12, 'tue' => 12, 'wed' => 12, 'thu' => 12, 'fri' => 12, 'sat' => 1],
-        ]))->assertUnprocessable()->assertJsonValidationErrors(['daily_hours' => 'at most 60 hours']);
 
         $this->postJson('/api/student/reports', $this->payload(['tasks' => 'Too short']))
             ->assertUnprocessable()->assertJsonValidationErrors('tasks');
 
-        $this->postJson('/api/student/reports', $this->payload(['total_hours' => 999]))
-            ->assertCreated()
-            ->assertJsonPath('data.total_hours', 39.5); // 8+8+8+8+7.5, computed by the server
+        $this->logWeek(1);
+        $this->postJson('/api/student/reports', $this->payload(['total_hours' => 999, 'daily_hours' => ['mon' => 12]]))
+            ->assertOk() // the DTR already created the week's draft
+            ->assertJsonPath('data.total_hours', 39.5) // 8+8+8+8+7.5 from the DTR, computed by the server
+            ->assertJsonMissingPath('data.daily_hours');
 
         $this->assertEquals(39.5, WeeklyReport::sole()->total_hours);
     }
@@ -139,6 +151,7 @@ class WeeklyReportTest extends TestCase
     {
         Event::fake([WeeklyReportSubmitted::class, WeeklyReportSigned::class, WeeklyReportReturned::class]);
 
+        $this->logWeek(1);
         $id = $this->asStudent()->postJson('/api/student/reports', $this->payload())->json('data.id');
         $this->postJson("/api/student/reports/{$id}/submit")->assertOk()->assertJsonPath('data.status', 'submitted');
         Event::assertDispatched(WeeklyReportSubmitted::class, fn ($e) => $e->report->id === $id);
@@ -188,6 +201,7 @@ class WeeklyReportTest extends TestCase
 
     public function test_students_and_partners_only_touch_their_own_reports(): void
     {
+        $this->logWeek(1);
         $id = $this->asStudent()->postJson('/api/student/reports', $this->payload())->json('data.id');
         $this->postJson("/api/student/reports/{$id}/submit")->assertOk();
 
@@ -209,7 +223,8 @@ class WeeklyReportTest extends TestCase
 
     public function test_partner_report_list_with_counts(): void
     {
-        $this->asStudent();
+        $this->logWeek(1);
+        $this->logWeek(2);
         $a = $this->postJson('/api/student/reports', $this->payload(['week_number' => 1]))->json('data.id');
         $b = $this->postJson('/api/student/reports', $this->payload(['week_number' => 2]))->json('data.id');
         $this->postJson('/api/student/reports', $this->payload(['week_number' => 3])); // draft: never shown
@@ -255,7 +270,7 @@ class WeeklyReportTest extends TestCase
     {
         $report = WeeklyReport::create([
             'deployment_id' => $this->deployment->id, 'week_number' => 2, 'period_start' => '2026-09-08', 'period_end' => '2026-09-14',
-            'daily_hours' => ['mon' => 8], 'total_hours' => 8, 'tasks' => 'Some tasks for this week here.',
+            'total_hours' => 8, 'tasks' => 'Some tasks for this week here.',
             'status' => WeeklyReportStatus::Returned, 'return_note' => 'Add the dates please.',
         ]);
 

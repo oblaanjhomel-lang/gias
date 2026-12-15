@@ -48,6 +48,20 @@ export function formatHours(hours: number): string {
   return Number.isInteger(hours) ? String(hours) : hours.toFixed(1)
 }
 
+/** 495 → "8h 15m", 480 → "8h", 0 → "0h" (DTR durations). */
+export function formatMinutes(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return m === 0 ? `${h}h` : `${h}h ${m}m`
+}
+
+/** "2026-11" → "November 2026" */
+export function formatMonth(ym: string): string {
+  return new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric' }).format(
+    parseDate(`${ym}-01`),
+  )
+}
+
 /** The date `days` after a Y-m-d date, as Y-m-d. */
 export function addDays(ymd: string, days: number): string {
   const date = parseDate(ymd)

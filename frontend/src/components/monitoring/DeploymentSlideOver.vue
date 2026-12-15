@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import * as monitoringApi from '@/api/monitoring'
-import DailyHoursGrid from '@/components/monitoring/DailyHoursGrid.vue'
+import DtrTable from '@/components/monitoring/DtrTable.vue'
 import HoursBar from '@/components/monitoring/HoursBar.vue'
+import ReportNarrative from '@/components/monitoring/ReportNarrative.vue'
 import ReportStatusPill from '@/components/monitoring/ReportStatusPill.vue'
 import { useDialog } from '@/composables/useDialog'
-import { formatDate, formatHours, formatPeriod } from '@/lib/format'
+import { formatDate, formatHours, formatMonth, formatPeriod } from '@/lib/format'
 import { useMonitoringStore } from '@/stores/monitoring'
 import type { CloseCheck, StatusEventTrigger, WeeklyReport } from '@/types/monitoring'
 
@@ -30,6 +31,39 @@ const events = computed(() => d.value?.status_events ?? [])
 const canUnlock = computed(
   () => isCompleted.value && events.value.some((e) => e.type === 'reopened'),
 )
+
+// Revision R5: Overview | DTR tabs. The DTR tab shows one month (default: the latest reported).
+type Tab = 'overview' | 'dtr'
+const tab = ref<Tab>('overview')
+const defaultMonth = computed(() => {
+  const last = d.value?.reports.at(-1)
+  return (last?.period_end ?? d.value?.start_date ?? '').slice(0, 7)
+})
+const monthInput = ref('')
+watch(
+  () => store.detail?.id,
+  () => {
+    tab.value = 'overview'
+    monthInput.value = ''
+  },
+)
+async function showTab(next: Tab): Promise<void> {
+  tab.value = next
+  if (next === 'dtr' && !monthInput.value && defaultMonth.value) {
+    monthInput.value = defaultMonth.value
+    await store.loadDtr(monthInput.value)
+  }
+}
+function onMonthChange(): void {
+  if (/^\d{4}-\d{2}$/.test(monthInput.value)) store.loadDtr(monthInput.value)
+}
+const dtrDownloadError = ref<string | null>(null)
+const downloadingDtr = ref(false)
+async function downloadDtr(): Promise<void> {
+  downloadingDtr.value = true
+  dtrDownloadError.value = await store.downloadDtr()
+  downloadingDtr.value = false
+}
 
 const expanded = ref<Set<number>>(new Set())
 function toggle(id: number): void {
@@ -193,9 +227,104 @@ const notice = 'rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 t
           </button>
         </header>
 
+        <div
+          v-if="d && !store.loadingDetail"
+          role="tablist"
+          aria-label="Deployment sections"
+          class="flex gap-1 border-b border-ink/10 px-5"
+        >
+          <button
+            v-for="t in [
+              { key: 'overview', label: 'Overview' },
+              { key: 'dtr', label: 'DTR' },
+            ] as const"
+            :id="`${uid}-tab-${t.key}`"
+            :key="t.key"
+            type="button"
+            role="tab"
+            :aria-selected="tab === t.key"
+            :aria-controls="`${uid}-panel-${t.key}`"
+            class="-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand"
+            :class="
+              tab === t.key
+                ? 'border-brand text-brand'
+                : 'border-transparent text-ink/70 hover:text-ink'
+            "
+            @click="showTab(t.key)"
+          >
+            {{ t.label }}
+          </button>
+        </div>
+
         <p v-if="store.loadingDetail" class="px-5 py-8 text-sm text-ink/70">Loading…</p>
 
-        <div v-else-if="d" class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+        <!-- Revision R5: the deployment's Daily Time Record, one month at a time -->
+        <div
+          v-else-if="d && tab === 'dtr'"
+          :id="`${uid}-panel-dtr`"
+          role="tabpanel"
+          :aria-labelledby="`${uid}-tab-dtr`"
+          class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4"
+        >
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <label :for="`${uid}-month`" class="block text-sm font-medium text-ink">Month</label>
+              <input
+                :id="`${uid}-month`"
+                v-model="monthInput"
+                type="month"
+                :min="d.start_date.slice(0, 7)"
+                class="mt-1 block h-10 rounded-md border border-ink/25 px-3 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+                @change="onMonthChange"
+              />
+            </div>
+            <button
+              type="button"
+              :disabled="downloadingDtr || !store.dtrMonth"
+              class="h-10 rounded-md border border-brand px-3 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60"
+              @click="downloadDtr"
+            >
+              {{ downloadingDtr ? 'Preparing…' : 'Download DTR (PDF)' }}
+            </button>
+          </div>
+          <p v-if="dtrDownloadError" role="alert" class="text-sm text-red-700">
+            {{ dtrDownloadError }}
+          </p>
+          <p v-if="store.dtrError" role="alert" class="text-sm text-red-700">
+            {{ store.dtrError }}
+          </p>
+          <p v-else-if="store.loadingDtr" class="text-sm text-ink/70">Loading DTR…</p>
+          <template v-else-if="store.dtrMeta">
+            <p class="text-sm text-ink/80">
+              {{ formatMonth(store.dtrMeta.month) }}: {{ store.dtrMeta.days_logged }}
+              {{ store.dtrMeta.days_logged === 1 ? 'day' : 'days' }} logged ·
+              {{ formatHours(store.dtrMeta.total_hours) }} h
+              <template v-if="store.dtrMeta.late_entries">
+                ·
+                <span class="text-accent-ink"
+                  >{{ store.dtrMeta.late_entries }} late
+                  {{ store.dtrMeta.late_entries === 1 ? 'entry' : 'entries' }}</span
+                >
+              </template>
+            </p>
+            <DtrTable
+              :entries="store.dtrEntries"
+              :caption="`DTR for ${formatMonth(store.dtrMeta.month)}`"
+              empty-text="No days logged this month."
+            />
+            <p class="text-xs text-ink/70">
+              Only hours in countersigned weeks count toward the requirement.
+            </p>
+          </template>
+        </div>
+
+        <div
+          v-else-if="d"
+          :id="`${uid}-panel-overview`"
+          role="tabpanel"
+          :aria-labelledby="`${uid}-tab-overview`"
+          class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4"
+        >
           <p v-if="d.reopened" :class="notice">
             Reopened<template v-if="d.reopened.by"> by {{ d.reopened.by }}</template> for
             corrections: {{ d.reopened.reason }}
@@ -308,7 +437,7 @@ const notice = 'rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 t
                   </span>
                 </button>
                 <div v-if="expanded.has(report.id)" :id="`${uid}-r-${report.id}`" class="pb-3">
-                  <DailyHoursGrid :report="report" />
+                  <ReportNarrative :report="report" />
                   <p v-if="report.return_note" class="mt-2 text-xs text-accent-ink">
                     Return note: {{ report.return_note }}
                   </p>
@@ -328,7 +457,7 @@ const notice = 'rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 t
 
         <!-- Actions -->
         <footer
-          v-if="d && (isActive || isCompleted || isClosed)"
+          v-if="d && tab === 'overview' && (isActive || isCompleted || isClosed)"
           class="space-y-3 border-t border-ink/10 bg-canvas/60 px-5 py-4"
         >
           <div

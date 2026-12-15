@@ -65,6 +65,31 @@ abstract class AssistantToolset
         return ['type' => 'string', 'maxLength' => $maxLength, 'description' => $description];
     }
 
+    /**
+     * Revision R5: the optional `month` input of the hours tools (DTR summary for a month).
+     *
+     * @return array<string, mixed>
+     */
+    protected static function monthInput(): array
+    {
+        return self::text('Optional: a month as YYYY-MM (e.g. 2026-11) to include that month\'s Daily Time Record summary: days logged, total hours, late entries.', 7);
+    }
+
+    /**
+     * The validated `month` input, or null when not given.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    protected static function month(array $input): ?string
+    {
+        $month = $input['month'] ?? null;
+        if ($month !== null && ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            self::fail('Use a month like 2026-11 (YYYY-MM).');
+        }
+
+        return $month;
+    }
+
     protected static function maxRows(): int
     {
         return (int) config('gias.assistant.max_rows', 20);

@@ -57,7 +57,7 @@ class EvaluationTest extends TestCase
         [$start, $end] = WeeklyReportService::periodFor($deployment->start_date, $this->nextWeek);
         WeeklyReport::create([
             'deployment_id' => $deployment->id, 'week_number' => $this->nextWeek++, 'period_start' => $start, 'period_end' => $end,
-            'daily_hours' => ['mon' => $hours], 'total_hours' => $hours, 'tasks' => 'Routine tasks for the week.', 'status' => $status,
+            'total_hours' => $hours, 'tasks' => 'Routine tasks for the week.', 'status' => $status,
         ]);
     }
 

@@ -203,7 +203,7 @@ class AssistantTest extends TestCase
         }
         $this->send($this->coordinator, 'Q4')->assertStatus(429)->assertJsonPath('message', 'You\'ve reached today\'s assistant limit.');
 
-        $this->travelTo('2026-11-17 17:00:00'); // next day in Asia/Manila (01:00 on 18 Nov)
+        $this->travelTo('2026-11-18 01:00:00'); // next day in Asia/Manila (app.timezone since Revision R5)
         $this->send($this->coordinator, 'Q5')->assertOk();
     }
 

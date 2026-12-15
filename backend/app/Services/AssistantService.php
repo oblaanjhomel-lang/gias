@@ -207,7 +207,8 @@ class AssistantService
 
     private function sentToday(User $user): int
     {
-        $since = CarbonImmutable::now(config('gias.local_timezone', 'Asia/Manila'))->startOfDay()->utc();
+        // Midnight on the local calendar, in the timezone timestamps are stored in (app.timezone).
+        $since = CarbonImmutable::now(config('gias.local_timezone', 'Asia/Manila'))->startOfDay()->setTimezone(config('app.timezone'));
 
         return AssistantMessage::query()
             ->where('role', AssistantMessage::USER)

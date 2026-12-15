@@ -20,14 +20,16 @@ class PartnerAssistantTools extends AssistantToolset
         private readonly WeeklyReportService $reports,
         private readonly PartnerProfileService $profile,
         private readonly PartnerHostingHistoryService $history,
+        private readonly DtrService $dtr,
     ) {}
 
     public function definitions(): array
     {
         return [
             self::tool('list_my_interns', 'Interns at the partner\'s site whose deployment is active or completed: name, program, signed / required hours and last report.'),
-            self::tool('get_intern_hours', 'Week-by-week hours and report statuses for ONE intern at the partner\'s site. The name must match one from list_my_interns.', [
+            self::tool('get_intern_hours', 'Week-by-week hours and report statuses for ONE intern at the partner\'s site. The name must match one from list_my_interns. With a month, also that month\'s Daily Time Record summary.', [
                 'intern_name' => self::text('The intern\'s full name as listed by list_my_interns.'),
+                'month' => self::monthInput(),
             ], ['intern_name']),
             self::tool('list_reports_awaiting_signature', 'Weekly reports from the partner\'s interns that are waiting for the partner\'s countersignature (oldest first).'),
             self::tool('get_my_slots_and_programs', 'The partner\'s intern slots, open slots, and the programs they accept interns from.'),
@@ -52,6 +54,7 @@ class PartnerAssistantTools extends AssistantToolset
     /** @return array<string, mixed> */
     protected function getInternHours(User $user, array $input): array
     {
+        $month = self::month($input);
         $name = mb_strtolower(trim($input['intern_name']));
         $matches = $this->monitoring->partnerInterns($user)
             ->filter(fn (Deployment $d) => mb_strtolower($d->student->user->name) === $name)
@@ -79,6 +82,8 @@ class PartnerAssistantTools extends AssistantToolset
             'signed_hours' => $deployment->progress['signed_hours'],
             'required_hours' => $deployment->progress['required_hours'],
             'weeks' => self::rows($weeks),
+            // Revision R5: the month's Daily Time Record, when asked for.
+            'dtr_month' => $month ? $this->dtr->monthSummary($deployment, $month) : null,
             'link' => '/partner/interns',
         ];
     }

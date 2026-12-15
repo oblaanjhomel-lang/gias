@@ -76,7 +76,7 @@ class NotificationEventsTest extends TestCase
 
         return WeeklyReport::create([
             'deployment_id' => $this->deployment->id, 'week_number' => 1, 'period_start' => $start, 'period_end' => $end,
-            'daily_hours' => ['mon' => 8], 'total_hours' => 8, 'tasks' => 'Routine tasks for the week.', 'status' => $status,
+            'total_hours' => 8, 'tasks' => 'Routine tasks for the week.', 'status' => $status,
         ]);
     }
 

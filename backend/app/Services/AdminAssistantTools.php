@@ -29,8 +29,9 @@ class AdminAssistantTools extends AssistantToolset
                 'program_code' => self::text('A program code such as BSIT.', 20),
                 'filter' => self::enum(AssistantRecordsService::STUDENT_FILTERS, 'Only students in this situation.'),
             ]),
-            self::tool('get_student_summary', 'Everything about ONE student, by student number: profile, skills assessment status and skill levels, deployment and hours, evaluation status.', [
+            self::tool('get_student_summary', 'Everything about ONE student, by student number: profile, skills assessment status and skill levels, deployment and hours, evaluation status. With a month, also that month\'s Daily Time Record summary.', [
                 'student_number' => self::text('The student number, e.g. 2023-00123.', 30),
+                'month' => self::monthInput(),
             ], ['student_number']),
             self::tool('get_program_summary', 'Counts for one program (by code), or for every program when no code is given: coordinator, pending approvals, not assessed, unplaced, active / overdue / completed / closed deployments, evaluations to review.', [
                 'program_code' => self::text('A program code such as BSIT. Leave out for all programs.', 20),
@@ -53,7 +54,7 @@ class AdminAssistantTools extends AssistantToolset
     /** @return array<string, mixed> */
     protected function getStudentSummary(User $user, array $input): array
     {
-        return $this->records->studentSummary($user, $input['student_number']);
+        return $this->records->studentSummary($user, $input['student_number'], self::month($input));
     }
 
     /** @return array<string, mixed> */

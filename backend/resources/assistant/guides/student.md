@@ -19,11 +19,18 @@ GIAS helps you get placed with an Industry Partner for your OJT, log your weekly
 3. Press Submit when you're done. Unanswered questions count as wrong. You can't change answers after submitting.
 4. See your skill levels and overall score at /student/assessments/results.
 
+**Log your Daily Time Record (DTR)**
+1. Open My deployment (/student/deployment) and choose the "Daily Time Record" tab.
+2. For each day, enter your morning arrival and departure and your afternoon arrival and departure, then Save that row. Fill a whole pair or leave it empty (a half-day is fine). GIAS computes the hours; a day can have at most 12 hours.
+3. You can't log future days or days before your deployment started. Days logged more than 3 days late are marked "Late entry" for your supervisor, but they're still accepted.
+4. The month view lets you download your DTR as a PDF (Civil Service Form 48 style).
+5. Your supervisor may verify days as you go. A "Verified" day is locked; ask them to undo the verification if it needs a change. A "Flagged" day shows their note: fix it and save the day. You can't submit a week while a day in it is flagged.
+
 **Write a weekly report**
-1. Open My deployment (/student/deployment) and choose "New weekly report".
-2. Pick the week, enter your hours for each day (Monday to Sunday), and describe your tasks and what you learned.
-3. Save it as a draft, or Submit it for your supervisor's signature.
-4. If your supervisor returns it, you'll see their note. Edit the report and submit it again.
+1. Log the week's days in your DTR first. A week's hours are the total of its DTR entries.
+2. On My deployment, open the week's report (or "New weekly report"), check the DTR summary, and describe your tasks (at least 20 characters) and what you learned.
+3. Save it as a draft, or Submit it for your supervisor's signature. You need at least one DTR entry in the week to submit.
+4. Once submitted, the week's DTR is locked. If your supervisor returns it, you'll see their note: fix the DTR or the report and submit it again.
 
 **Check your hours**
 Open My deployment or your Dashboard. "Signed" hours are the ones your supervisor countersigned; "pending" hours are submitted but not yet signed.

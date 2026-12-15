@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import * as studentApi from '@/api/studentDeployment'
 import ReportFormDialog from '@/components/monitoring/ReportFormDialog.vue'
 import ReportStatusPill from '@/components/monitoring/ReportStatusPill.vue'
+import StudentDtrPanel from '@/components/monitoring/StudentDtrPanel.vue'
 import { errorMessage } from '@/lib/apiErrors'
 import { formatDate, formatHours, formatPeriod } from '@/lib/format'
 import type { DeploymentDetail, WeeklyReport } from '@/types/monitoring'
@@ -25,7 +27,12 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
+const route = useRoute()
+
+onMounted(async () => {
+  await load()
+  openFromQuery()
+})
 
 const progress = computed(() => deployment.value?.progress ?? null)
 const weeks = computed(() => deployment.value?.weeks ?? [])
@@ -73,6 +80,40 @@ async function onSaved(message: string): Promise<void> {
   notice.value = message
   await load()
 }
+
+// Revision R5: "Weekly reports" | "Daily Time Record" tabs
+type Tab = 'reports' | 'dtr'
+const tab = ref<Tab>('reports')
+const dtrWeek = ref<number | null>(null)
+
+/** Default DTR week: the current week (active), else a returned week, else the latest one. */
+const defaultDtrWeek = computed(() => {
+  const d = deployment.value
+  if (!d) return 1
+  if (d.status === 'active' && weeks.value.length) return weeks.value.at(-1)!.week_number
+  const returned = d.reports.find((r) => r.status === 'returned')
+  return returned?.week_number ?? d.reports.at(-1)?.week_number ?? 1
+})
+
+function showTab(next: Tab): void {
+  tab.value = next
+  if (next === 'dtr' && dtrWeek.value === null) dtrWeek.value = defaultDtrWeek.value
+}
+
+function editDtr(week: number): void {
+  dialogOpen.value = false
+  dtrWeek.value = week
+  tab.value = 'dtr'
+}
+
+/** ?tab=dtr&week=N (e.g. from a "day flagged" notification) opens the DTR at that week. */
+function openFromQuery(): void {
+  if (route.query.tab !== 'dtr' || !deployment.value) return
+  const week = Number(route.query.week)
+  editDtr(Number.isInteger(week) && week > 0 ? week : defaultDtrWeek.value)
+}
+
+watch(() => route.query, openFromQuery)
 
 const card = 'rounded-[9px] border border-ink/10 bg-white p-5'
 const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70 uppercase'
@@ -220,8 +261,54 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
         </section>
       </div>
 
+      <div role="tablist" aria-label="My deployment" class="flex gap-1 border-b border-ink/10">
+        <button
+          v-for="t in [
+            { key: 'reports', label: 'Weekly reports' },
+            { key: 'dtr', label: 'Daily Time Record' },
+          ] as const"
+          :id="`tab-${t.key}`"
+          :key="t.key"
+          type="button"
+          role="tab"
+          :aria-selected="tab === t.key"
+          :aria-controls="`panel-${t.key}`"
+          class="-mb-px border-b-2 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand"
+          :class="
+            tab === t.key
+              ? 'border-brand text-brand'
+              : 'border-transparent text-ink/70 hover:text-ink'
+          "
+          @click="showTab(t.key)"
+        >
+          {{ t.label }}
+        </button>
+      </div>
+
+      <!-- Revision R5: Daily Time Record -->
+      <section
+        v-if="tab === 'dtr' && dtrWeek !== null"
+        id="panel-dtr"
+        role="tabpanel"
+        aria-labelledby="tab-dtr"
+        :class="card"
+      >
+        <StudentDtrPanel
+          v-model:week="dtrWeek"
+          :start-date="deployment.start_date"
+          @changed="load"
+        />
+      </section>
+
       <!-- Reports -->
-      <section aria-labelledby="reports-title" :class="card">
+      <section
+        v-else
+        id="panel-reports"
+        role="tabpanel"
+        aria-labelledby="tab-reports"
+        aria-describedby="reports-title"
+        :class="card"
+      >
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 id="reports-title" class="font-serif text-lg font-semibold text-ink">
             Weekly reports
@@ -306,6 +393,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
       :default-week="nextWeek"
       @close="dialogOpen = false"
       @saved="onSaved"
+      @edit-dtr="editDtr"
     />
   </div>
 </template>

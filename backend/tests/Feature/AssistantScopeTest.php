@@ -18,6 +18,7 @@ use App\Services\AssistantToolRegistry;
 use App\Services\WeeklyReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsRecommendationFixtures;
+use Tests\Concerns\CreatesDtrEntries;
 use Tests\Concerns\FakesAnthropic;
 use Tests\TestCase;
 
@@ -29,6 +30,7 @@ use Tests\TestCase;
 class AssistantScopeTest extends TestCase
 {
     use BuildsRecommendationFixtures;
+    use CreatesDtrEntries;
     use FakesAnthropic;
     use RefreshDatabase;
 
@@ -68,11 +70,11 @@ class AssistantScopeTest extends TestCase
     private function report(Deployment $deployment, int $week, float $hours, string $tasks = 'Routine tasks for the week.'): void
     {
         [$start, $end] = WeeklyReportService::periodFor($deployment->start_date, $week);
-        WeeklyReport::create([
+        $this->withDtr(WeeklyReport::create([
             'deployment_id' => $deployment->id, 'week_number' => $week, 'period_start' => $start, 'period_end' => $end,
-            'daily_hours' => ['mon' => $hours], 'total_hours' => $hours, 'tasks' => $tasks,
+            'total_hours' => $hours, 'tasks' => $tasks,
             'status' => WeeklyReportStatus::Signed, 'submitted_at' => now(),
-        ]);
+        ]), $hours);
     }
 
     /** @return array{content: string, is_error: bool, status: string} */
@@ -300,5 +302,32 @@ class AssistantScopeTest extends TestCase
         ] as [$user, $tool, $input]) {
             $this->assertStringStartsWith('{"error":"Invalid tool input:', $this->callTool($user, $tool, $input)['content']);
         }
+    }
+
+    // Revision R5: DTR month summary on the hours tools
+
+    public function test_the_hours_tools_add_a_dtr_month_summary_within_scope(): void
+    {
+        $september = ['month' => '2026-09', 'days_logged' => 4, 'total_hours' => 40.0, 'late_entries' => 0];
+
+        $student = $this->data($this->callTool($this->active->user, 'get_my_deployment', ['month' => '2026-09']));
+        $this->assertSame($september, $student['dtr_month']);
+        $this->assertNull($this->data($this->callTool($this->active->user, 'get_my_deployment'))['dtr_month']);
+        $this->assertSame(
+            ['month' => '2026-10', 'days_logged' => 0, 'total_hours' => 0.0, 'late_entries' => 0],
+            $this->data($this->callTool($this->active->user, 'get_my_deployment', ['month' => '2026-10']))['dtr_month'],
+        );
+
+        $partner = $this->data($this->callTool($this->host->user, 'get_intern_hours', ['intern_name' => 'Ana Active', 'month' => '2026-09']));
+        $this->assertSame($september, $partner['dtr_month']);
+        $this->assertNoAccess($this->callTool($this->host->user, 'get_intern_hours', ['intern_name' => 'Cara Closed', 'month' => '2026-09']), $this->closed);
+
+        $coordinator = $this->data($this->callTool($this->coordinator, 'get_student_summary', ['student_number' => $this->active->student_number, 'month' => '2026-09']));
+        $this->assertSame($september, $coordinator['dtr_month']);
+        $this->assertNoAccess($this->callTool($this->coordinator, 'get_student_summary', ['student_number' => $this->bsisStudent->student_number, 'month' => '2026-09']), $this->bsisStudent);
+
+        $bad = $this->callTool($this->active->user, 'get_my_deployment', ['month' => '2026-13']);
+        $this->assertTrue($bad['is_error']);
+        $this->assertStringContainsString('YYYY-MM', $bad['content']);
     }
 }

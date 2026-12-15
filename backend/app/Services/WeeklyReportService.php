@@ -9,6 +9,7 @@ use App\Events\WeeklyReportSigned;
 use App\Events\WeeklyReportSubmitted;
 use App\Events\WeeklyReportUnlocked;
 use App\Models\Deployment;
+use App\Models\DtrEntry;
 use App\Models\User;
 use App\Models\WeeklyReport;
 use Carbon\CarbonImmutable;
@@ -88,7 +89,7 @@ class WeeklyReportService
     /**
      * Create the week's report as a draft, or update it if it exists and is still editable.
      *
-     * @param  array{week_number: int, daily_hours: array<string, float>, tasks: string, learnings?: string|null}  $data
+     * @param  array{week_number: int, tasks: string, learnings?: string|null}  $data
      */
     public function saveDraft(User $studentUser, array $data): WeeklyReport
     {
@@ -118,12 +119,12 @@ class WeeklyReportService
             ]);
             $report->fill(['period_start' => $start, 'period_end' => $end] + $this->content($data))->save();
 
-            return $report;
+            return $this->recomputeTotal($report);
         });
     }
 
     /**
-     * @param  array{daily_hours: array<string, float>, tasks: string, learnings?: string|null}  $data
+     * @param  array{tasks: string, learnings?: string|null}  $data
      */
     public function update(User $studentUser, WeeklyReport $report, array $data): WeeklyReport
     {
@@ -145,6 +146,21 @@ class WeeklyReportService
             $this->ensureEditable($report, 'submitted');
             $this->ensureDeploymentOpen($report);
 
+            // Revision R5: the hours come from the week's DTR, so the week needs at least one day.
+            if (! $report->dtrEntries()->exists()) {
+                $this->fail('dtr', 'Add at least one DTR entry for this week before submitting it.');
+            }
+            if (mb_strlen(trim((string) $report->tasks)) < 20) {
+                $this->fail('tasks', 'Describe your tasks in at least 20 characters before submitting.');
+            }
+            // Daily verification: days the partner flagged must be fixed (saving a day clears its flag).
+            $flagged = $report->dtrEntries()->whereNotNull('flagged_at')->get()
+                ->map(fn (DtrEntry $entry) => $entry->log_date->format('j M'));
+            if ($flagged->isNotEmpty()) {
+                $this->fail('dtr', 'Fix the days your supervisor flagged before submitting: '.$flagged->join(', ').'.');
+            }
+
+            $this->recomputeTotal($report);
             $report->update(['status' => WeeklyReportStatus::Submitted, 'submitted_at' => now()]);
             WeeklyReportSubmitted::dispatch($report); // after commit
 
@@ -171,6 +187,7 @@ class WeeklyReportService
             DeploymentClosureService::ensureNotClosed($report->deployment);
             $this->ensureSubmitted($report, 'countersigned');
 
+            $this->recomputeTotal($report); // the partner signs the week's DTR as it stands
             $report->update([
                 'status' => WeeklyReportStatus::Signed,
                 'signed_by' => $partnerUser->id,
@@ -295,25 +312,31 @@ class WeeklyReportService
 
     public function forPartnerShow(WeeklyReport $report): WeeklyReport
     {
-        return $report->load(['deployment.student.user.program', 'signedBy']);
+        // Revision R5: the partner reviews the week's DTR instead of typed hours.
+        return $report->load(['deployment.student.user.program', 'deployment.industryPartner', 'signedBy', 'dtrEntries']);
+    }
+
+    /**
+     * Revision R5: total_hours = the week's DTR minutes / 60 (2 decimals). Called after every
+     * entry change and on submit / sign; never taken from the client.
+     */
+    public function recomputeTotal(WeeklyReport $report): WeeklyReport
+    {
+        $minutes = (int) $report->dtrEntries()->sum('minutes');
+        $report->forceFill(['total_hours' => round($minutes / 60, 2)])->save();
+
+        return $report;
     }
 
     // Helpers
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{daily_hours: array<string, float>, total_hours: float, tasks: string, learnings: string|null}
+     * @return array{tasks: string, learnings: string|null}
      */
     private function content(array $data): array
     {
-        $hours = [];
-        foreach (WeeklyReport::DAYS as $day) {
-            $hours[$day] = round((float) ($data['daily_hours'][$day] ?? 0), 1);
-        }
-
         return [
-            'daily_hours' => $hours,
-            'total_hours' => array_sum($hours), // server-side, never trusted from the client
             'tasks' => $data['tasks'],
             'learnings' => $data['learnings'] ?? null,
         ];

@@ -1,23 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import * as studentApi from '@/api/studentDeployment'
+import DtrTable from '@/components/monitoring/DtrTable.vue'
+import ReportNarrative from '@/components/monitoring/ReportNarrative.vue'
+import ReportStatusPill from '@/components/monitoring/ReportStatusPill.vue'
 import { useDialog } from '@/composables/useDialog'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
-import { addDays, formatHours, formatPeriod, parseDate } from '@/lib/format'
-import DailyHoursGrid from '@/components/monitoring/DailyHoursGrid.vue'
-import ReportStatusPill from '@/components/monitoring/ReportStatusPill.vue'
-import {
-  DAY_LABELS,
-  DAYS,
-  MAX_WEEK_HOURS,
-  type DailyHours,
-  type ReportWeek,
-  type WeeklyReport,
-} from '@/types/monitoring'
+import { formatHours, formatPeriod } from '@/lib/format'
+import type { DtrEntry, ReportWeek, WeeklyReport } from '@/types/monitoring'
 
 /**
- * New / edit / view a weekly report (640px dialog). The server computes the period dates
- * and the total; the week select only offers weeks that have started.
+ * New / edit / view a weekly report (640px dialog). Revision R5: the hours come from the week's
+ * Daily Time Record, shown read-only here with its total and an "Edit DTR" link; the student
+ * writes the tasks and learnings. The server computes the period dates and the total; the week
+ * select only offers weeks that have started.
  */
 const props = defineProps<{
   weeks: ReportWeek[]
@@ -26,7 +22,7 @@ const props = defineProps<{
   /** The deployment is no longer active: view only. */
   locked?: boolean
 }>()
-const emit = defineEmits<{ close: []; saved: [message: string] }>()
+const emit = defineEmits<{ close: []; saved: [message: string]; editDtr: [week: number] }>()
 
 const uid = useId()
 const dialog = ref<HTMLElement | null>(null)
@@ -39,16 +35,6 @@ const editable = computed(
 const week = ref<number>(
   props.report?.week_number ?? props.defaultWeek ?? props.weeks[0]?.week_number ?? 1,
 )
-const hours = reactive<DailyHours>({
-  mon: 0,
-  tue: 0,
-  wed: 0,
-  thu: 0,
-  fri: 0,
-  sat: 0,
-  sun: 0,
-  ...props.report?.daily_hours,
-})
 const tasks = ref(props.report?.tasks ?? '')
 const learnings = ref(props.report?.learnings ?? '')
 
@@ -69,15 +55,30 @@ const period = computed(() => {
   return w ? { start: w.period_start, end: w.period_end } : null
 })
 
-const total = computed(() => DAYS.reduce((sum, d) => sum + (Number(hours[d]) || 0), 0))
-const overLimit = computed(() => total.value > MAX_WEEK_HOURS)
-
-const dayDate = (i: number) =>
-  period.value ? parseDate(addDays(period.value.start, i)).getDate() : ''
+// The week's DTR (read-only here)
+const entries = ref<DtrEntry[] | null>(null)
+const dtrTotal = ref(0)
+const dtrError = ref<string | null>(null)
+watch(
+  week,
+  async (n) => {
+    entries.value = null
+    dtrError.value = null
+    try {
+      const result = await studentApi.getDtrWeek(n)
+      if (week.value !== n) return
+      entries.value = result.entries
+      dtrTotal.value = result.meta.report?.total_hours ?? 0
+    } catch (e) {
+      dtrError.value = errorMessage(e, 'Could not load this week’s DTR.')
+    }
+  },
+  { immediate: true },
+)
+const hasEntries = computed(() => (entries.value?.length ?? 0) > 0)
 
 function payload() {
   return {
-    daily_hours: Object.fromEntries(DAYS.map((d) => [d, Number(hours[d]) || 0])) as DailyHours,
     tasks: tasks.value.trim(),
     learnings: learnings.value.trim() || null,
   }
@@ -94,7 +95,7 @@ async function save(): Promise<WeeklyReport | null> {
     const fields = validationErrors(e)
     if (fields) {
       errors.value = fields
-      formError.value = fields.status ?? fields.deployment ?? null
+      formError.value = fields.status ?? fields.deployment ?? fields.dtr ?? null
       confirming.value = false
     } else {
       formError.value = errorMessage(e)
@@ -128,7 +129,8 @@ async function submit(): Promise<void> {
       await studentApi.submitReport(saved.id)
       emit('saved', `Week ${saved.week_number} was submitted for your supervisor’s signature.`)
     } catch (e) {
-      formError.value = errorMessage(e)
+      const fields = validationErrors(e)
+      formError.value = fields?.dtr ?? fields?.tasks ?? errorMessage(e)
       confirming.value = false
     }
   }
@@ -193,72 +195,53 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
             <p class="mt-0.5">{{ report.return_note }}</p>
           </div>
 
+          <div v-if="!report && editable">
+            <label :for="`${uid}-week`" class="block text-sm font-medium text-ink">Week</label>
+            <select
+              :id="`${uid}-week`"
+              v-model.number="week"
+              :aria-invalid="fieldError('week_number') ? 'true' : undefined"
+              class="mt-1.5 block h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <option v-for="w in selectableWeeks" :key="w.week_number" :value="w.week_number">
+                Week {{ w.week_number }} · {{ formatPeriod(w.period_start, w.period_end) }}
+              </option>
+            </select>
+            <p v-if="fieldError('week_number')" class="mt-1.5 text-sm text-red-700">
+              {{ fieldError('week_number') }}
+            </p>
+          </div>
+
+          <!-- Revision R5: the week's DTR, read-only; its total is the report's hours -->
+          <section :aria-labelledby="`${uid}-dtr`">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 :id="`${uid}-dtr`" :class="label">
+                Daily Time Record · {{ formatHours(dtrTotal) }} h
+              </h3>
+              <button
+                v-if="editable"
+                type="button"
+                class="rounded px-2 py-1 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-brand"
+                @click="emit('editDtr', week)"
+              >
+                Edit DTR
+              </button>
+            </div>
+            <p v-if="dtrError" class="mt-1 text-sm text-red-700">{{ dtrError }}</p>
+            <p v-else-if="entries === null" class="mt-1 text-sm text-ink/70">Loading DTR…</p>
+            <div v-else class="mt-1">
+              <DtrTable
+                :entries="entries"
+                :caption="`Week ${week} DTR`"
+                empty-text="No days logged for this week yet."
+              />
+            </div>
+          </section>
+
           <!-- Read-only (submitted / signed) -->
-          <DailyHoursGrid v-if="report && !editable" :report="report" />
+          <ReportNarrative v-if="report && !editable" :report="report" />
 
           <template v-else>
-            <div v-if="!report">
-              <label :for="`${uid}-week`" class="block text-sm font-medium text-ink">Week</label>
-              <select
-                :id="`${uid}-week`"
-                v-model.number="week"
-                :aria-invalid="fieldError('week_number') ? 'true' : undefined"
-                class="mt-1.5 block h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
-              >
-                <option v-for="w in selectableWeeks" :key="w.week_number" :value="w.week_number">
-                  Week {{ w.week_number }} · {{ formatPeriod(w.period_start, w.period_end) }}
-                </option>
-              </select>
-              <p v-if="fieldError('week_number')" class="mt-1.5 text-sm text-red-700">
-                {{ fieldError('week_number') }}
-              </p>
-            </div>
-
-            <fieldset>
-              <legend :class="label">Hours per day</legend>
-              <div class="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
-                <div v-for="(day, i) in DAYS" :key="day">
-                  <label :for="`${uid}-${day}`" class="block text-xs text-ink/75">
-                    {{ DAY_LABELS[day] }} {{ dayDate(i) }}
-                  </label>
-                  <input
-                    :id="`${uid}-${day}`"
-                    v-model.number="hours[day]"
-                    type="number"
-                    min="0"
-                    max="12"
-                    step="0.5"
-                    inputmode="decimal"
-                    :aria-invalid="fieldError(`daily_hours.${day}`) ? 'true' : undefined"
-                    class="mt-1 block h-11 w-full rounded-md border px-2 text-center font-mono text-ink focus-visible:outline-2 focus-visible:outline-offset-0"
-                    :class="
-                      fieldError(`daily_hours.${day}`)
-                        ? 'border-red-700 focus-visible:outline-red-700'
-                        : 'border-ink/25 focus-visible:border-brand focus-visible:outline-brand'
-                    "
-                  />
-                  <p v-if="fieldError(`daily_hours.${day}`)" class="mt-1 text-xs text-red-700">
-                    {{ fieldError(`daily_hours.${day}`) }}
-                  </p>
-                </div>
-              </div>
-              <p class="mt-2 text-sm" aria-live="polite">
-                Total:
-                <span
-                  class="font-mono font-medium"
-                  :class="overLimit ? 'text-red-700' : 'text-ink'"
-                >
-                  {{ formatHours(total) }} h
-                </span>
-                <span v-if="overLimit" class="text-red-700">
-                  — a week can have at most {{ MAX_WEEK_HOURS }} hours.</span
-                >
-              </p>
-              <p v-if="fieldError('daily_hours')" class="mt-1 text-sm text-red-700">
-                {{ fieldError('daily_hours') }}
-              </p>
-            </fieldset>
-
             <div>
               <label :for="`${uid}-tasks`" class="block text-sm font-medium text-ink">Tasks</label>
               <textarea
@@ -341,7 +324,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
             <template v-if="editable">
               <button
                 type="button"
-                :disabled="saving || overLimit"
+                :disabled="saving"
                 class="h-11 rounded-md border border-brand px-4 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
                 @click="saveDraft"
               >
@@ -349,12 +332,20 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
               </button>
               <button
                 type="button"
-                :disabled="saving || overLimit"
+                :disabled="saving || !hasEntries"
+                :aria-describedby="!hasEntries ? `${uid}-needs-dtr` : undefined"
                 class="h-11 rounded-md bg-brand px-5 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
                 @click="askSubmit"
               >
                 Submit for signature
               </button>
+              <p
+                v-if="entries !== null && !hasEntries"
+                :id="`${uid}-needs-dtr`"
+                class="basis-full text-right text-xs text-ink/75"
+              >
+                Add at least one DTR entry for this week to submit it.
+              </p>
             </template>
           </div>
         </footer>

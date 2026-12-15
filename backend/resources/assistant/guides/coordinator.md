@@ -41,7 +41,8 @@ Assessments → Results → open the student's attempt → Reset, with a reason 
 **Reopen, close or correct a deployment**
 - On a closed deployment, choose Reopen deployment and give a reason (10–500 characters). The partner can see the intern again until it closes, and Admins are notified.
 - On a reopened (completed) deployment, the Closing conditions checklist shows what's still missing. Close now works when every condition holds.
-- On a reopened deployment, you can unlock a signed weekly report for correction with a note. The intern fixes and resubmits it, and the partner signs it again.
+- On a reopened deployment, you can unlock a signed weekly report for correction with a note. The intern fixes its DTR or report and resubmits it, and the partner signs it again.
+- Weekly hours come from the intern's Daily Time Record. In Intern monitoring, open a deployment and choose the DTR tab to see a month (with late entries, and days the partner verified or flagged, marked) or download it as a PDF.
 
 **Review an evaluation**
 1. Open Evaluations and choose a submitted one.

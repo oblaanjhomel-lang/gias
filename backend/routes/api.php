@@ -16,8 +16,10 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\IndustryPartnerController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MonitoringController;
+use App\Http\Controllers\MonitoringDtrController;
 use App\Http\Controllers\MonitoringReportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PartnerDtrController;
 use App\Http\Controllers\PartnerEvaluationController;
 use App\Http\Controllers\PartnerHostingHistoryController;
 use App\Http\Controllers\PartnerInternController;
@@ -33,6 +35,7 @@ use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StudentAssessmentController;
 use App\Http\Controllers\StudentDeploymentController;
+use App\Http\Controllers\StudentDtrController;
 use App\Http\Controllers\StudentEvaluationController;
 use App\Http\Controllers\StudentReportController;
 use App\Http\Controllers\StudentSkillController;
@@ -182,6 +185,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/reports/{report}', [StudentReportController::class, 'update'])->whereNumber('report')->can('manage', 'report');
         Route::post('/reports/{report}/submit', [StudentReportController::class, 'submit'])->whereNumber('report')->can('manage', 'report');
         Route::delete('/reports/{report}', [StudentReportController::class, 'destroy'])->whereNumber('report')->can('manage', 'report');
+
+        // Revision R5: Daily Time Record on the student's own deployment ({date} = Y-m-d, upsert by date).
+        $day = '\d{4}-\d{2}-\d{2}';
+        Route::get('/dtr', [StudentDtrController::class, 'index'])->name('student.dtr.index');
+        Route::get('/dtr/pdf', [StudentDtrController::class, 'pdf']);
+        Route::put('/dtr/{date}', [StudentDtrController::class, 'update'])->where('date', $day);
+        Route::delete('/dtr/{date}', [StudentDtrController::class, 'destroy'])->where('date', $day);
     });
 
     // Industry partner: interns at their site ({report}: own site only, WeeklyReportPolicy::review)
@@ -194,6 +204,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/reports/{report}/return', [PartnerReportController::class, 'return'])->whereNumber('report')->can('review', 'report');
         // Revision R3: counts per term and program only.
         Route::get('/hosting-history', PartnerHostingHistoryController::class);
+        // Revision R5: monthly DTR (PDF). Own site only (403), active or completed only (closed → 404).
+        Route::get('/interns/{deployment}/dtr/pdf', [PartnerDtrController::class, 'pdf'])->whereNumber('deployment');
+        // Optional daily DTR verification (countersigned week → 409).
+        Route::get('/dtr', [PartnerDtrController::class, 'index']);
+        Route::post('/interns/{deployment}/dtr/verify', [PartnerDtrController::class, 'verify'])->whereNumber('deployment');
+        Route::delete('/interns/{deployment}/dtr/{date}/verification', [PartnerDtrController::class, 'unverify'])
+            ->whereNumber('deployment')->where('date', '\d{4}-\d{2}-\d{2}');
+        Route::post('/interns/{deployment}/dtr/{date}/flag', [PartnerDtrController::class, 'flag'])
+            ->whereNumber('deployment')->where('date', '\d{4}-\d{2}-\d{2}');
     });
 
     // Coordinator (own program) / admin (all). Withdraw: PATCH /api/placements/{deployment}/withdraw.
@@ -216,6 +235,12 @@ Route::middleware('auth:sanctum')->group(function () {
             ->whereNumber('deployment')->can('reopen', 'deployment');
         Route::post('/reports/{report}/unlock', [MonitoringReportController::class, 'unlock'])
             ->whereNumber('report')->can('unlock', 'report');
+
+        // Revision R5: monthly Daily Time Record (?month=YYYY-MM, default this month).
+        Route::get('/deployments/{deployment}/dtr', [MonitoringDtrController::class, 'index'])
+            ->whereNumber('deployment')->can('view', 'deployment');
+        Route::get('/deployments/{deployment}/dtr/pdf', [MonitoringDtrController::class, 'pdf'])
+            ->whereNumber('deployment')->can('view', 'deployment');
     });
 
     Route::put('/admin/programs/{program}/required-hours', [ProgramController::class, 'updateRequiredHours'])
