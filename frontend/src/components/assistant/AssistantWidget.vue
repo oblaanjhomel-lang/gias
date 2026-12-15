@@ -109,6 +109,15 @@ async function openConversation(id: number): Promise<void> {
   input.value?.focus()
 }
 
+/** A question with no answer after it (the assistant was unavailable), unless it is being answered. */
+function isUnanswered(index: number): boolean {
+  const message = store.messages[index]
+  if (message?.role !== 'user') return false
+  const next = store.messages[index + 1]
+  if (next) return next.role !== 'assistant'
+  return !store.sending
+}
+
 function formatWhen(iso: string | null): string {
   if (!iso) return ''
   return new Date(iso).toLocaleString('en-PH', {
@@ -235,10 +244,10 @@ const iconButton =
           </div>
 
           <div
-            v-for="message in store.messages"
+            v-for="(message, index) in store.messages"
             :key="message.id"
-            class="flex"
-            :class="message.role === 'user' ? 'justify-end' : 'justify-start'"
+            class="flex flex-col"
+            :class="message.role === 'user' ? 'items-end' : 'items-start'"
           >
             <div
               class="max-w-[85%] rounded-2xl px-3 py-2 text-sm"
@@ -252,6 +261,7 @@ const iconButton =
               <template v-if="message.role === 'user'">{{ message.content }}</template>
               <AssistantMarkdown v-else :source="message.content" />
             </div>
+            <p v-if="isUnanswered(index)" class="mt-1 text-xs text-ink/60">Not answered</p>
           </div>
 
           <div v-if="store.sending" class="flex justify-start" aria-label="The assistant is typing">

@@ -44,8 +44,13 @@ export const useAssistantStore = defineStore('assistant', {
         this.messages.push({ role: 'assistant', ...reply.message })
         return true
       } catch (e) {
+        // The server keeps an unanswered question in the chat (shown as "Not answered", as
+        // when the chat is reopened) and says which chat, so a retry continues it. The widget
+        // also puts the text back in the input to try again.
         this.error = friendlyError(e)
-        this.messages.pop() // the widget puts the text back in the input to try again
+        const savedIn = axios.isAxiosError(e) ? e.response?.data?.conversation_id : undefined
+        if (typeof savedIn === 'number') this.conversationId = savedIn
+        else this.messages.pop() // not saved (e.g. too long, or the assistant is turned off)
         return false
       } finally {
         this.sending = false

@@ -221,13 +221,32 @@ class AssistantTest extends TestCase
         Sleep::fake();
         Http::fake(['api.anthropic.com/*' => Http::response(['error' => ['message' => 'internal detail XYZ-123']], 500)]);
 
-        $response = $this->send($this->coordinator, 'Hello?')->assertStatus(503)
-            ->assertExactJson(['message' => 'The assistant is unavailable right now. Please try again later.']);
+        $response = $this->send($this->coordinator, 'Hello?')->assertStatus(503);
 
+        $conversation = AssistantConversation::sole();
+        $response->assertExactJson([
+            'message' => 'The assistant is unavailable right now. Please try again later.',
+            'conversation_id' => $conversation->id, // a retry continues this chat
+        ]);
         $this->assertStringNotContainsString(self::FAKE_KEY, $response->getContent());
         $this->assertStringNotContainsString('XYZ-123', $response->getContent());
         $this->assertSame(['user'], AssistantMessage::pluck('role')->all()); // the question is kept
         Sleep::assertNeverSlept(); // 500 is not retried
+    }
+
+    public function test_a_retry_after_a_failure_continues_the_same_conversation(): void
+    {
+        Sleep::fake();
+        Http::fake(['api.anthropic.com/*' => Http::sequence()
+            ->push(['error' => ['type' => 'api_error']], 500)
+            ->push($this->textMessage('Hi again.'), 200)]);
+
+        $conversationId = $this->send($this->coordinator, 'Hello?')->assertStatus(503)->json('conversation_id');
+        $this->send($this->coordinator, 'Hello?', $conversationId)->assertOk()
+            ->assertJsonPath('conversation_id', $conversationId);
+
+        $this->assertSame(1, AssistantConversation::count());
+        $this->assertSame(['user', 'user', 'assistant'], AssistantMessage::orderBy('id')->pluck('role')->all());
     }
 
     public function test_429_and_529_are_retried_once(): void

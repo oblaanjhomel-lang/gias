@@ -29,9 +29,15 @@ class AssistantUnavailable extends RuntimeException
 
     public string $reason = 'disabled';
 
+    /** The conversation the unanswered question was saved in, so a retry continues it. */
+    public ?int $conversationId = null;
+
     public function render(): JsonResponse
     {
-        return response()->json(['message' => $this->getMessage()], 503);
+        return response()->json(array_filter([
+            'message' => $this->getMessage(),
+            'conversation_id' => $this->conversationId,
+        ], fn ($value) => $value !== null), 503);
     }
 
     /** Never report the raw exception (it could carry request details). */

@@ -60,6 +60,7 @@ class AssistantService
             $answer = $this->converse($user, [...$history, ['role' => 'user', 'content' => $text]], $reply);
         } catch (AssistantUnavailable $e) {
             $reply->delete(); // its tool calls cascade
+            $e->conversationId = $conversation->id;
 
             throw $e;
         }
