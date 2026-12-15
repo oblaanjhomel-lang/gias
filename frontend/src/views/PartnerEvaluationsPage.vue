@@ -93,6 +93,11 @@ const editable = computed(
     form.value.deployment_status === 'active' &&
     (status.value === null || status.value === 'draft' || status.value === 'returned'),
 )
+/**
+ * Inputs are locked while another intern or type loads: the old form stays on screen until then,
+ * and anything entered on it would be replaced by the loaded form.
+ */
+const locked = computed(() => !editable.value || loadingForm.value)
 const ratedCount = computed(() => CRITERIA.filter((c) => ratings.value[c.key] != null).length)
 const complete = computed(() => ratedCount.value === CRITERIA.length)
 const average = computed(() => {
@@ -108,7 +113,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let pending = false
 
 function scheduleSave(): void {
-  if (!editable.value) return
+  if (locked.value) return
   pending = true
   saveState.value = 'idle'
   clearTimeout(timer)
@@ -368,7 +373,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
               <RatingScale
                 :model-value="ratings"
                 :criteria="CRITERIA"
-                :readonly="!editable"
+                :readonly="locked"
                 @update:model-value="onRatings"
               />
 
@@ -381,7 +386,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                   v-model="comment"
                   rows="3"
                   maxlength="2000"
-                  :readonly="!editable"
+                  :readonly="locked"
                   class="mt-1.5 block w-full rounded-md border border-ink/25 px-3 py-2 text-sm text-ink read-only:bg-canvas focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
                   @input="scheduleSave"
                 />
@@ -412,9 +417,9 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                 </p>
                 <button
                   type="button"
-                  :aria-disabled="!complete"
+                  :aria-disabled="!complete || loadingForm"
                   class="h-11 rounded-md bg-brand px-5 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                  @click="complete && (confirming = true)"
+                  @click="complete && !loadingForm && (confirming = true)"
                 >
                   Submit evaluation
                 </button>

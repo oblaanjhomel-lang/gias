@@ -204,9 +204,10 @@ export const useMapStore = defineStore('map', {
       this.saveError = null
       try {
         const feature = await mapApi.updateLocation(id, at.lat, at.lng)
-        const index = this.features.findIndex((f) => f.id === feature.id)
-        if (index >= 0) this.features.splice(index, 1, feature)
-        else this.features.push(feature)
+        // A new array, not splice/push: the map redraws its markers when `features` is replaced.
+        this.features = this.features.some((f) => f.id === feature.id)
+          ? this.features.map((f) => (f.id === feature.id ? feature : f))
+          : [...this.features, feature]
 
         this.placing = null
         this.draft = null

@@ -13,6 +13,11 @@ const store = useStudentAssessmentsStore()
 const router = useRouter()
 
 const index = ref(0)
+/**
+ * True once this page has loaded the attempt. Until then the store may still hold the copy from
+ * "Start", and an answer chosen on it would be wiped when the load replaces the answers.
+ */
+const ready = ref(false)
 const questionHeading = ref<HTMLElement | null>(null)
 const confirming = ref(false)
 const submitting = ref(false)
@@ -73,6 +78,7 @@ onMounted(async () => {
   }
   const firstOpen = items.value.findIndex((i) => store.answers[i.id] === undefined)
   index.value = firstOpen === -1 ? 0 : firstOpen
+  ready.value = true
   startTimer()
   await nextTick()
   questionHeading.value?.focus()
@@ -116,7 +122,7 @@ const secondary =
 
 <template>
   <div class="space-y-5">
-    <p v-if="store.loading && !current" class="text-sm text-ink/70">Loading…</p>
+    <p v-if="!ready && !store.error" class="text-sm text-ink/70">Loading…</p>
 
     <div role="alert">
       <p
@@ -146,7 +152,7 @@ const secondary =
       </button>
     </section>
 
-    <template v-else-if="current && item">
+    <template v-else-if="ready && current && item">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 class="font-serif text-[22px] leading-tight font-semibold text-ink">

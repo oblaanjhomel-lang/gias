@@ -25,9 +25,11 @@ const describedBy = computed(() => {
 <template>
   <div>
     <label :for="id" class="block text-sm font-medium text-ink">{{ label }}</label>
+    <!-- Not v-model: on type="number" it hands back a Number, and the model is a string. -->
     <input
       :id="id"
-      v-model="model"
+      :value="model"
+      @input="model = ($event.target as HTMLInputElement).value"
       :name="id"
       :type="type ?? 'text'"
       :autocomplete="autocomplete"

@@ -144,7 +144,7 @@ const primary =
         score.
       </p>
       <p class="mt-3 text-sm">
-        <span class="font-medium text-ink">Status:</span>
+        <span class="font-medium text-ink">Status:</span>{{ ' ' }}
         <span
           :class="
             overview.attempt?.status === 'submitted'
