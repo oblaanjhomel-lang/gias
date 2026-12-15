@@ -1,0 +1,12 @@
+{
+  "name": "gias-user-manuals",
+  "private": true,
+  "description": "Builds the GIAS user manuals (Word) from the screenshots in ./screenshots.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "docx": "^9.5.0"
+  }
+}

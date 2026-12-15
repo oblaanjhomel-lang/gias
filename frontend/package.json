@@ -13,7 +13,8 @@
     "lint:oxlint": "oxlint . --fix",
     "lint:eslint": "eslint . --fix --cache",
     "format": "prettier --write --experimental-cli src/",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "manual:screenshots": "playwright test -c playwright.manual.config.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
