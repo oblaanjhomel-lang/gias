@@ -41,7 +41,7 @@ use RuntimeException;
 
 /**
  * Demo data for the GIS map: coordinators, partners with real coordinates, students and
- * deployments. LOCAL ONLY and not called from DatabaseSeeder:
+ * deployments. LOCAL (and the Playwright e2e database) ONLY, and not called from DatabaseSeeder:
  *
  *   php artisan db:seed --class=DemoSeeder
  *
@@ -128,8 +128,8 @@ class DemoSeeder extends Seeder
 
     public function run(): void
     {
-        if (! app()->environment('local')) {
-            throw new RuntimeException('DemoSeeder only runs when APP_ENV=local. It creates demo accounts with the password "password".');
+        if (! app()->environment(['local', 'e2e'])) {
+            throw new RuntimeException('DemoSeeder only runs when APP_ENV=local (or e2e, the Playwright database). It creates demo accounts with the password "password".');
         }
 
         mt_srand(20261119); // same data on every run

@@ -22,6 +22,14 @@ return [
         'max_lng' => 126.6,
     ],
 
+    // Sign-in attempts allowed per minute from one IP. Raised only for the Playwright runs,
+    // which sign in every test account from the same machine.
+    'login_attempts_per_minute' => (int) env('LOGIN_ATTEMPTS_PER_MINUTE', 5),
+
+    // Self-registrations (student and partner together) allowed per minute from one IP. Raised
+    // only for the Playwright runs, which register several accounts from the same machine.
+    'registrations_per_minute' => (int) env('REGISTRATIONS_PER_MINUTE', 3),
+
     // Date-only rules (which weeks have started, overdue) use the local calendar day.
     // Timestamps stay in the app timezone (UTC).
     'local_timezone' => env('GIAS_LOCAL_TIMEZONE', 'Asia/Manila'),

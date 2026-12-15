@@ -249,6 +249,16 @@ class AssistantTest extends TestCase
         $this->assertSame(['user', 'user', 'assistant'], AssistantMessage::orderBy('id')->pluck('role')->all());
     }
 
+    public function test_requests_go_to_the_configured_base_url(): void
+    {
+        config(['services.anthropic.base_url' => 'http://127.0.0.1:8002/']);
+        Http::fake(['127.0.0.1:8002/*' => Http::response($this->textMessage('From the stub.'), 200)]);
+
+        $this->send($this->coordinator)->assertOk()->assertJsonPath('message.content', 'From the stub.');
+
+        Http::assertSent(fn ($request) => $request->url() === 'http://127.0.0.1:8002/v1/messages');
+    }
+
     public function test_429_and_529_are_retried_once(): void
     {
         Sleep::fake();

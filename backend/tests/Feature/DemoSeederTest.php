@@ -36,7 +36,7 @@ class DemoSeederTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_it_refuses_to_run_outside_local(): void
+    public function test_it_refuses_to_run_outside_local_and_e2e(): void
     {
         $this->assertFalse(app()->environment('local'));
 

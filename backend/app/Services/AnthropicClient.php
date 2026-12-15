@@ -18,8 +18,6 @@ use Throwable;
  */
 class AnthropicClient
 {
-    public const ENDPOINT = 'https://api.anthropic.com/v1/messages';
-
     /**
      * @param  array<string, mixed>  $payload  model, max_tokens, system, messages, tools, …
      * @return array<string, mixed> the decoded Message
@@ -67,7 +65,7 @@ class AnthropicClient
                 ->acceptJson()
                 ->asJson()
                 ->timeout((int) config('gias.assistant.request_timeout', 30))
-                ->post(self::ENDPOINT, $payload);
+                ->post(rtrim((string) config('services.anthropic.base_url'), '/').'/v1/messages', $payload);
         } catch (ConnectionException) {
             return null;
         } catch (Throwable $e) {

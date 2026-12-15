@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\FakeGeocodingService;
 use App\Services\GeocodingService;
 use App\Services\IGeocodingService;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -20,7 +21,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(IGeocodingService::class, GeocodingService::class);
+        // Playwright runs (APP_ENV=e2e) never call Nominatim.
+        $this->app->bind(
+            IGeocodingService::class,
+            $this->app->environment('e2e') ? FakeGeocodingService::class : GeocodingService::class,
+        );
     }
 
     /**

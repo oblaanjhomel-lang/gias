@@ -43,6 +43,8 @@ return [
         'key' => env('ANTHROPIC_API_KEY'),
         'version' => env('ANTHROPIC_VERSION', '2023-06-01'),
         'model' => env('ANTHROPIC_MODEL', 'claude-haiku-5-5'),
+        // The e2e run points this at a local stub (frontend/e2e/support/anthropic-stub.ts).
+        'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
     ],
 
 ];

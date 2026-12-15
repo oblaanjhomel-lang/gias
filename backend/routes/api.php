@@ -53,7 +53,7 @@ Route::get('/programs', ProgramController::class); // the registration form need
 
 // Auth — Sanctum SPA cookie session
 Route::prefix('auth')->group(function () {
-    Route::post('/login', [AuthController::class, 'login'])->middleware(['guest', 'throttle:5,1,login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware(['guest', 'throttle:'.config('gias.login_attempts_per_minute').',1,login']);
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])
         ->middleware(['guest', 'throttle:5,1,reset-password']);
 
@@ -64,7 +64,7 @@ Route::prefix('auth')->group(function () {
 });
 
 // Self-registration (accounts start as pending)
-Route::middleware(['guest', 'throttle:3,1,register'])->prefix('register')->group(function () {
+Route::middleware(['guest', 'throttle:'.config('gias.registrations_per_minute').',1,register'])->prefix('register')->group(function () {
     Route::post('/student', [RegistrationController::class, 'student']);
     Route::post('/partner', [RegistrationController::class, 'partner']);
 });
