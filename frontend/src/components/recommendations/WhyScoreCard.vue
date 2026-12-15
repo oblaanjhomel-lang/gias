@@ -79,7 +79,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
             </span>
           </li>
         </ul>
-        <p class="mt-2 text-xs text-ink/70">Admin sets the weights under Skills &amp; matching.</p>
+        <p class="mt-2 text-xs text-ink/70">Admin sets the weights under Matching settings.</p>
       </div>
 
       <!-- Fuzzy -->

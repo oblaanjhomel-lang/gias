@@ -139,7 +139,7 @@ export interface DraftPlan {
   algorithm: Algorithm
   proposals: DraftProposal[]
   unassigned: { id: number; name: string; program: string | null }[]
-  /** Unplaced students who haven't submitted both assessments (left out of the draft). */
+  /** Unplaced students who haven't submitted the skills assessment (left out of the draft). */
   not_assessed: {
     id: number
     name: string

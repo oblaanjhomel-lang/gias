@@ -6,7 +6,7 @@ use Illuminate\Http\JsonResponse;
 use RuntimeException;
 
 /**
- * A student who hasn't submitted both assessments can't be recommended (409).
+ * A student who hasn't submitted the skills assessment can't be recommended (409).
  */
 class AssessmentIncompleteException extends RuntimeException
 {

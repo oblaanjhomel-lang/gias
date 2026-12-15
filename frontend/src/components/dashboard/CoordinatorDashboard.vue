@@ -88,7 +88,7 @@ const actions = computed(() => [
         :value="data.stats.not_yet_assessed"
         :note="
           data.stats.not_yet_assessed > 0
-            ? 'Haven’t submitted both assessments'
+            ? 'Haven’t submitted the skills assessment'
             : 'Every student is assessed'
         "
         :tone="data.stats.not_yet_assessed > 0 ? 'warn' : 'ok'"

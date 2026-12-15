@@ -68,7 +68,7 @@ export const useRecommendationsStore = defineStore('recommendations', {
       }
     },
 
-    /** Only students who submitted both assessments can be ranked (Module 5R). */
+    /** Only students who submitted the skills assessment can be ranked (Module 5R). */
     async select(studentId: number): Promise<void> {
       if (this.students.find((s) => s.id === studentId)?.assessment.ready === false) return
       this.selectedStudentId = studentId

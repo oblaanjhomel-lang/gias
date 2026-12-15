@@ -51,7 +51,7 @@ async function openDraft(): Promise<void> {
           Ranks the Industry Partners that accept the student’s program by comparing the student’s
           assessed skills with the skills each partner needs. This is advisory: you make the final
           placement. Partners with no open slots are left out, and students who haven’t completed
-          both assessments can’t be ranked or placed.
+          the skills assessment can’t be ranked or placed.
         </p>
       </div>
       <div

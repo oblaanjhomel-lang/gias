@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  * The ONLY place a deployment is created: a Coordinator (own program) or Admin action.
  * Each placement records the partner's rank under each algorithm and a snapshot of the
  * recommendation at that moment, for evaluation. Module 5R: only a student who has submitted
- * both assessments can be placed (422 otherwise).
+ * the skills assessment can be placed (422 otherwise).
  */
 class PlacementService
 {

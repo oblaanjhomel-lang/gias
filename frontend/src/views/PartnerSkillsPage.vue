@@ -316,7 +316,7 @@ const primary =
           <h2 id="fit-title" class="font-serif text-base font-semibold text-ink">
             Fit from assessed students
           </h2>
-          <p class="text-xs text-ink/70">Unplaced students who completed both assessments</p>
+          <p class="text-xs text-ink/70">Unplaced students who completed the skills assessment</p>
           <p v-if="!fit.length" class="mt-2 text-sm text-ink/70">
             Accept at least one program to see how many students fit your needs.
           </p>

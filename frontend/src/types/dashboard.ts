@@ -29,7 +29,7 @@ export interface CoordinatorDashboard {
     open_slots: number
     overdue_interns: number
     unplaced_students: number
-    /** Module 5R: active students who haven't submitted both assessments. */
+    /** Module 5R: active students who haven't submitted the skills assessment. */
     not_yet_assessed: number
   }
   /** The last row has unplaced: true (company null, interns = unplaced students). */
