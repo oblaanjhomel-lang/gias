@@ -25,6 +25,7 @@ class RegistrationService
     public function __construct(
         private readonly IGeocodingService $geocoder,
         private readonly RecipientService $recipients,
+        private readonly FaceEnrolmentService $faceEnrolments,
     ) {}
 
     /**
@@ -33,28 +34,44 @@ class RegistrationService
      */
     public function registerStudent(array $data): string
     {
-        $user = DB::transaction(function () use ($data) {
-            $user = User::create([
-                'name' => $data['name'],
-                'email' => $data['email'],
-                'password' => $data['password'],
-                'role' => UserRole::Student,
-                'status' => UserStatus::Pending,
-                'program_id' => $data['program_id'],
-            ]);
+        $photoPath = null;
 
-            $user->student()->create([
-                'student_number' => $data['student_number'],
-                'year_level' => $data['year_level'],
-                'contact_number' => $data['contact_number'],
-                'address' => $data['address'],
-                'city' => $data['city'],
-                'province' => $data['province'],
-                'geocode_status' => GeocodeStatus::Pending,
-            ]);
+        try {
+            $user = DB::transaction(function () use ($data, &$photoPath) {
+                $user = User::create([
+                    'name' => $data['name'],
+                    'email' => $data['email'],
+                    'password' => $data['password'],
+                    'role' => UserRole::Student,
+                    'status' => UserStatus::Pending,
+                    'program_id' => $data['program_id'],
+                ]);
 
-            return $user;
-        });
+                $profile = $user->student()->create([
+                    'student_number' => $data['student_number'],
+                    'year_level' => $data['year_level'],
+                    'contact_number' => $data['contact_number'],
+                    'address' => $data['address'],
+                    'city' => $data['city'],
+                    'province' => $data['province'],
+                    'geocode_status' => GeocodeStatus::Pending,
+                ]);
+
+                // Optional: consented to photo check-in. Reviewed together with the registration.
+                if (isset($data['face_photo'], $data['face_embedding'])) {
+                    $photoPath = $this->faceEnrolments->submitForRegistration($profile, $data['face_photo'], $data['face_embedding']);
+                }
+
+                return $user;
+            });
+        } catch (Throwable $e) {
+            // The rows were rolled back; don't leave the selfie behind.
+            if ($photoPath !== null) {
+                Storage::disk('local')->delete($photoPath);
+            }
+
+            throw $e;
+        }
 
         // After commit: geocoding is an HTTP call and never blocks registration.
         $this->locate($user->student, 'home_location');

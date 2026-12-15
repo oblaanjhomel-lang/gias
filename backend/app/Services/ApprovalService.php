@@ -25,14 +25,18 @@ class ApprovalService
 {
     private const PER_PAGE = 10;
 
-    public function __construct(private readonly AccountService $accounts) {}
+    public function __construct(
+        private readonly AccountService $accounts,
+        private readonly FaceEnrolmentService $faceEnrolments,
+    ) {}
 
     /**
-     * @return array{students_pending: int, partners_pending: int}
+     * @return array{students_pending: int, partners_pending: int, face_enrolments_pending: int}
      */
     public function counts(User $actor): array
     {
         return [
+            'face_enrolments_pending' => $this->faceEnrolments->pendingCount($actor),
             'students_pending' => $this->studentsVisibleTo($actor)->where('status', UserStatus::Pending)->count(),
             'partners_pending' => $actor->role === UserRole::Admin
                 ? User::query()->where('role', UserRole::Partner)->where('status', UserStatus::Pending)->count()
@@ -50,7 +54,7 @@ class ApprovalService
         $like = $this->accounts->containsPattern($search);
 
         return $this->studentsVisibleTo($actor)
-            ->with(['student', 'program'])
+            ->with(['student.latestFaceEnrolment', 'program'])
             ->where('status', $filters['status'] ?? UserStatus::Pending->value)
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
                 ->whereLike('name', $like)
@@ -88,15 +92,17 @@ class ApprovalService
     public function approveStudent(User $actor, User $student): User
     {
         $this->approve($actor, $student);
+        // The selfie sent with the registration (if any) is approved with it.
+        $this->faceEnrolments->approveWithRegistration($actor, $student);
 
-        return $student->load(['student', 'program']);
+        return $student->load(['student.latestFaceEnrolment', 'program']);
     }
 
     public function returnStudent(User $actor, User $student, string $reason): User
     {
         $this->return($actor, $student, $reason);
 
-        return $student->load(['student', 'program']);
+        return $student->load(['student.latestFaceEnrolment', 'program']);
     }
 
     public function approvePartner(User $actor, User $partner): IndustryPartner

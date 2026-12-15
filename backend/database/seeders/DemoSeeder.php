@@ -418,6 +418,8 @@ class DemoSeeder extends Seeder
             'intern_slots' => $slots,
             'location' => $lat !== null ? Point::makeGeodetic($lat, $lng) : null,
             'geocode_status' => $lat !== null ? GeocodeStatus::Manual : GeocodeStatus::Failed,
+            // Demo partners have confirmed their pins (photo check-in).
+            'location_confirmed_at' => $lat !== null ? now() : null,
         ]);
     }
 

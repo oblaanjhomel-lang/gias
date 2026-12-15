@@ -36,9 +36,36 @@ class DtrEntryResource extends JsonResource
             'verification' => $this->whenLoaded('weeklyReport', fn () => $this->resource->verification()),
             'verified_at' => $this->verified_at?->toIso8601String(),
             'flag_note' => $this->flagged_at !== null ? $this->flag_note : null,
+            // Photo check-in per logged slot (null = typed by hand), when the relations are loaded.
+            'photo_verified' => $this->when($this->checkInsLoaded(), fn () => $this->resource->photoVerified()),
+            'check_ins' => $this->when($this->checkInsLoaded(), fn () => $this->checkIns()),
             'editable' => $request->user()?->role === UserRole::Student
                 && $this->relationLoaded('weeklyReport')
                 && $this->resource->isEditable(),
         ];
+    }
+
+    private function checkInsLoaded(): bool
+    {
+        return collect(DtrEntry::CHECK_IN_RELATIONS)->every(fn (string $relation) => $this->relationLoaded($relation));
+    }
+
+    /**
+     * @return array<string, array{id: int, verified: bool, flags: list<string>, distance_m: int|null}|null>
+     */
+    private function checkIns(): array
+    {
+        $slots = [];
+        foreach (DtrEntry::TIME_FIELDS as $slot) {
+            $checkIn = $this->time($slot) === null ? null : $this->resource->checkInFor($slot);
+            $slots[$slot] = $checkIn ? [
+                'id' => $checkIn->id,
+                'verified' => $checkIn->passed(),
+                'flags' => $checkIn->flags(),
+                'distance_m' => $checkIn->distance_m,
+            ] : null;
+        }
+
+        return $slots;
     }
 }

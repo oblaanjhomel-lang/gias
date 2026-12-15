@@ -26,7 +26,7 @@ class StudentRegistrationRequest extends FormRequest
             $merge['contact_number'] = preg_replace('/[\s\-()]/', '', $this->input('contact_number'));
         }
 
-        $this->merge($merge);
+        $this->merge($merge + SubmitFaceEnrolmentRequest::decodedEmbedding($this, 'face_embedding'));
     }
 
     /**
@@ -48,6 +48,8 @@ class StudentRegistrationRequest extends FormRequest
             'address' => ['required', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:120'],
             'province' => ['required', Rule::enum(Province::class)],
+            // Photo check-in (optional): consent + selfie + face template, all or nothing.
+            ...SubmitFaceEnrolmentRequest::faceRules('face_photo', 'face_embedding', 'face_consent', required: false),
         ];
     }
 
@@ -62,6 +64,7 @@ class StudentRegistrationRequest extends FormRequest
             'program_id.required' => 'Select your program.',
             'contact_number.regex' => 'Use a PH mobile number: 09XXXXXXXXX or +639XXXXXXXXX.',
             'province.enum' => 'Select a province in the Davao Region.',
+            ...SubmitFaceEnrolmentRequest::faceMessages('face_photo', 'face_embedding', 'face_consent'),
         ];
     }
 }

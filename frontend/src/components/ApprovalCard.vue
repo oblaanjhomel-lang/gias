@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import FaceSelfie from '@/components/face/FaceSelfie.vue'
 import { formatBytes, formatDate, yearLevel } from '@/lib/format'
 import type {
   ApprovalOutcome,
@@ -146,6 +147,27 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
           </dd>
         </div>
       </dl>
+
+      <!-- Photo check-in selfie sent with the registration (approved together with it) -->
+      <div v-if="student" class="mt-4">
+        <p :class="label">Photo check-in</p>
+        <div v-if="student.face_enrolment?.has_photo" class="mt-1.5 flex items-start gap-3">
+          <FaceSelfie
+            :enrolment-id="student.face_enrolment.id"
+            :alt="`Selfie of ${student.name}`"
+          />
+          <p class="text-sm text-ink/75">
+            Consented {{ formatDate(student.face_enrolment.consented_at) }}. Check that this is the
+            student: approving the registration approves this selfie for photo check-in.
+          </p>
+        </div>
+        <p v-else-if="student.face_enrolment" class="mt-0.5 text-sm text-ink/75">
+          Selfie {{ student.face_enrolment.status }}.
+        </p>
+        <p v-else class="mt-0.5 text-sm text-ink/75">
+          Not set up. The student will log time by hand unless they set it up later.
+        </p>
+      </div>
 
       <div
         v-if="record.review_note && record.status === 'rejected'"

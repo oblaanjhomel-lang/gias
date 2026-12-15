@@ -1,6 +1,8 @@
 // Mirrors backend WeeklyReportResource, DeploymentDetailResource, MonitoringRowResource,
 // DeploymentProgressResource and DeploymentMonitoringService::summary().
 
+import type { CheckInFlag, CheckInSlotName } from '@/types/checkIn'
+
 /** active → completed → closed (automatic); withdrawn = cancelled placement. */
 export type DeploymentStatus = 'active' | 'completed' | 'closed' | 'withdrawn'
 
@@ -31,11 +33,23 @@ export interface DtrEntry {
   verified_at: string | null
   /** What the supervisor asked the student to fix (flagged days only). */
   flag_note: string | null
+  /** Every time of the day came from a verified photo check-in (DTR lists only). */
+  photo_verified?: boolean
+  /** The photo check-in behind each logged time; null = typed by hand (DTR lists only). */
+  check_ins?: Record<CheckInSlotName, DtrSlotCheckIn | null>
   /** The signed-in student can still change it. Always false for other roles. */
   editable: boolean
 }
 
 export type DtrVerification = 'verified' | 'flagged' | 'pending'
+
+export interface DtrSlotCheckIn {
+  id: number
+  verified: boolean
+  flags: CheckInFlag[]
+  /** Metres from the partner's pin, when the phone sent its location. */
+  distance_m: number | null
+}
 
 /** GET /api/partner/dtr: a day still open for verification, with its intern. */
 export interface PartnerDtrDay extends DtrEntry {
@@ -47,6 +61,8 @@ export interface PartnerDtrCounts {
   pending: number
   flagged: number
   verified: number
+  /** Days left out of the list: every time from a verified photo check-in. */
+  photo_verified: number
 }
 
 /** PUT /api/student/dtr/{date}. Fill a whole pair (in + out) or leave both null. */

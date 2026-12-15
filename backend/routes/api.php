@@ -8,10 +8,13 @@ use App\Http\Controllers\AssessmentController;
 use App\Http\Controllers\AssessmentItemController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CheckInController;
+use App\Http\Controllers\CheckInSettingsController;
 use App\Http\Controllers\CoordinatorController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\EvaluationExportController;
+use App\Http\Controllers\FaceEnrolmentController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\IndustryPartnerController;
 use App\Http\Controllers\MapController;
@@ -94,6 +97,8 @@ Route::middleware('auth:sanctum')->prefix('map')->controller(MapController::clas
     Route::get('/unlocated', 'unlocated')->middleware('role:admin');
     // Partners may only move their own pin (checked in MapService).
     Route::patch('/partners/{partner}/location', 'updateLocation')->middleware('role:admin,partner');
+    // "Yes, this is my site": a partner confirms their own pin as is (photo check-in).
+    Route::post('/partners/{partner}/location/confirm', 'confirmLocation')->middleware('role:partner');
     Route::get('/nearby', 'nearby')->middleware('role:student');
     Route::get('/summary', 'summary')->middleware('role:admin,coordinator');
 });
@@ -103,6 +108,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:admin')->prefix('admin')->group(function () {
         Route::get('/recommendation-settings', [RecommendationSettingsController::class, 'show']);
         Route::put('/recommendation-settings', [RecommendationSettingsController::class, 'update']);
+        Route::get('/check-in-settings', [CheckInSettingsController::class, 'show']);
+        Route::put('/check-in-settings', [CheckInSettingsController::class, 'update']);
         Route::get('/recommendations/export', RecommendationExportController::class);
     });
 
@@ -213,6 +220,8 @@ Route::middleware('auth:sanctum')->group(function () {
             ->whereNumber('deployment')->where('date', '\d{4}-\d{2}-\d{2}');
         Route::post('/interns/{deployment}/dtr/{date}/flag', [PartnerDtrController::class, 'flag'])
             ->whereNumber('deployment')->where('date', '\d{4}-\d{2}-\d{2}');
+        // Photo check-in: the selfie behind a DTR time (own site only).
+        Route::get('/check-ins/{checkIn}/photo', [CheckInController::class, 'photo'])->whereNumber('checkIn');
     });
 
     // Coordinator (own program) / admin (all). Withdraw: PATCH /api/placements/{deployment}/withdraw.
@@ -330,3 +339,30 @@ Route::middleware(['auth:sanctum', 'role:admin,coordinator,partner,student'])->p
     Route::delete('/conversations/{conversation}', 'destroy')->whereNumber('conversation');
 });
 Route::get('/admin/assistant/usage', AdminAssistantUsageController::class)->middleware(['auth:sanctum', 'role:admin']);
+
+// Photo check-in: face enrolment (consent is optional). Reviewers are scoped in FaceEnrolmentService
+// (UserPolicy::manageStudent): admin = any student, coordinator = own program.
+Route::middleware('auth:sanctum')->controller(FaceEnrolmentController::class)->group(function () {
+    Route::middleware('role:student')->prefix('student/face-enrolment')->group(function () {
+        Route::get('/', 'summary');
+        Route::post('/', 'submit')->middleware('throttle:10,1,face-enrolment');
+        Route::delete('/', 'withdraw');
+    });
+
+    Route::middleware('role:admin,coordinator')->prefix('face-enrolments')->group(function () {
+        Route::get('/', 'queue');
+        Route::post('/{faceEnrolment}/approve', 'approve')->whereNumber('faceEnrolment');
+        Route::post('/{faceEnrolment}/return', 'return')->whereNumber('faceEnrolment');
+    });
+
+    Route::get('/face-enrolments/{faceEnrolment}/photo', 'photo')
+        ->whereNumber('faceEnrolment')
+        ->middleware('role:admin,coordinator,student');
+});
+
+// Photo check-in (attendance) for today's DTR slots. Students with an approved face enrolment only.
+Route::middleware(['auth:sanctum', 'role:student'])->prefix('student/check-ins')->controller(CheckInController::class)->group(function () {
+    Route::get('/today', 'today');
+    Route::post('/challenge', 'challenge')->middleware('throttle:20,1,check-in-challenge');
+    Route::post('/', 'attempt')->middleware('throttle:20,1,check-in');
+});

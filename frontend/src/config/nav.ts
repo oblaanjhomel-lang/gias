@@ -43,6 +43,7 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: 'Find a partner', to: '/student/map' },
     { label: 'Assessments', to: '/student/assessments' },
     { label: 'My deployment', to: '/student/deployment' },
+    { label: 'Photo check-in', to: '/student/photo-check-in' },
     { label: 'My evaluation', to: '/student/evaluation' },
   ],
 }

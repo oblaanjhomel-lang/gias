@@ -28,6 +28,8 @@ export default defineConfig({
     // Same zone as the server (Asia/Manila), so "today" agrees.
     timezoneId: 'Asia/Manila',
     locale: 'en-PH',
+    // The PWA service worker would serve navigations from its cache; tests talk to the network.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -36,7 +38,14 @@ export default defineConfig({
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        // Photo check-in: a stand-in camera, allowed without a prompt (the face itself is
+        // faked in the page, see e2e/photo-check-in.spec.ts).
+        launchOptions: {
+          args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+        },
+      },
       dependencies: ['setup'],
     },
   ],

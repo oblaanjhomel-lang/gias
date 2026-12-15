@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Enums\WeeklyReportStatus;
 use App\Events\DtrDayFlagged;
 use App\Models\Deployment;
+use App\Models\DtrCheckIn;
 use App\Models\DtrEntry;
 use App\Models\User;
 use App\Models\WeeklyReport;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -36,6 +38,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *    partner undoes it; flag a day with a note: the student fixes it (saving clears the flag) and
  *    the week can't be submitted while a day is flagged (422)
  *  - a countersigned week counts as verified; its days can't be verified, undone or flagged (409)
+ *
+ * Photo check-in fills one slot with the server's time (recordCheckIn) and links the attempt.
+ * Changing that time by hand turns the slot into a manual entry ("No photo").
  */
 class DtrService
 {
@@ -80,6 +85,13 @@ class DtrService
                 'log_date' => $date->toDateString(),
                 'late_entry' => self::isLate($date),
             ]);
+            // A checked-in time edited (or cleared) by hand is no longer backed by the photo.
+            foreach (DtrEntry::TIME_FIELDS as $slot) {
+                if ($entry->time($slot) !== $times[$slot]) {
+                    $entry->setAttribute("{$slot}_check_in_id", null);
+                }
+            }
+
             $entry->fill($times + [
                 'weekly_report_id' => $report->id,
                 'minutes' => $minutes,
@@ -95,6 +107,71 @@ class DtrService
         });
 
         return $entry->load(['weeklyReport', 'deployment']);
+    }
+
+    /**
+     * Photo check-in: put the kept attempt's (server) time in its slot and link the attempt.
+     * Same locks as a manual entry: the week must be open and the day not verified by the partner.
+     * The order of the day's times is checked by CheckInService before the attempt is stored.
+     */
+    public function recordCheckIn(Deployment $deployment, DtrCheckIn $kept): DtrEntry
+    {
+        $date = CarbonImmutable::parse($kept->log_date->toDateString());
+
+        return DB::transaction(function () use ($deployment, $date, $kept) {
+            $report = $this->editableWeek($deployment, $date, createIfMissing: true);
+
+            $entry = DtrEntry::query()
+                ->where('deployment_id', $deployment->id)
+                ->whereDate('log_date', $date->toDateString())
+                ->lockForUpdate()
+                ->first();
+
+            $this->ensureNotVerified($entry);
+
+            $entry ??= new DtrEntry([
+                'deployment_id' => $deployment->id,
+                'log_date' => $date->toDateString(),
+                'late_entry' => false,
+            ]);
+            $entry->setAttribute($kept->slot, $kept->localTime());
+            $entry->setAttribute("{$kept->slot}_check_in_id", $kept->id);
+
+            $times = [];
+            foreach (DtrEntry::TIME_FIELDS as $field) {
+                $times[$field] = $entry->time($field);
+            }
+            $entry->fill(['weekly_report_id' => $report->id, 'minutes' => self::minutes($times)])->save();
+
+            $this->reports->recomputeTotal($report);
+
+            return $entry;
+        });
+    }
+
+    /**
+     * Whether the student could change this day right now (open week, day not verified), as a
+     * message, or null when they can. Photo check-in asks before taking an attempt.
+     */
+    public function lockReason(Deployment $deployment, CarbonImmutable $date): ?string
+    {
+        try {
+            DB::transaction(function () use ($deployment, $date) {
+                $this->editableWeek($deployment, $date, createIfMissing: false);
+            });
+        } catch (NotFoundHttpException) {
+            // No report yet: the week is open.
+        } catch (ValidationException $e) {
+            return collect($e->errors())->flatten()->first();
+        } catch (HttpException $e) {
+            return $e->getMessage();
+        }
+
+        $entry = $deployment->dtrEntries()->whereDate('log_date', $date->toDateString())->first();
+
+        return $entry?->verified_at !== null
+            ? "Your supervisor already verified {$date->format('j M Y')}, so it’s locked."
+            : null;
     }
 
     public function deleteEntry(User $studentUser, string $date): void
@@ -228,10 +305,13 @@ class DtrService
     }
 
     /**
-     * Days the partner can still verify or flag: every entry in a not-yet-countersigned week of
-     * their active interns (optionally one deployment), oldest first per intern, with counts.
+     * Days the partner can still verify or flag: entries in a not-yet-countersigned week of their
+     * active interns (optionally one deployment), oldest first per intern, with counts. Days
+     * verified by photo check-in (every time from a verified check-in) are left out, so the partner
+     * sees only the exceptions: times typed by hand (no photo) and flagged check-ins. A day the
+     * partner verified or flagged themselves stays, so they can undo it.
      *
-     * @return array{entries: Collection<int, DtrEntry>, meta: array{pending: int, flagged: int, verified: int}}
+     * @return array{entries: Collection<int, DtrEntry>, meta: array{pending: int, flagged: int, verified: int, photo_verified: int}}
      */
     public function openDaysForPartner(User $partnerUser, ?int $deploymentId): array
     {
@@ -241,11 +321,15 @@ class DtrService
                 ->whereHas('industryPartner', fn ($partner) => $partner->where('user_id', $partnerUser->id)))
             ->whereHas('weeklyReport', fn ($query) => $query->where('status', '!=', WeeklyReportStatus::Signed))
             ->when($deploymentId, fn ($query) => $query->where('deployment_id', $deploymentId))
-            ->with(['weeklyReport', 'deployment.student.user'])
+            ->with(['weeklyReport', 'deployment.student.user', ...DtrEntry::CHECK_IN_RELATIONS])
             ->orderBy('deployment_id')
             ->orderBy('log_date')
             ->get();
 
+        [$byPhoto, $entries] = $entries->partition(
+            fn (DtrEntry $entry) => $entry->verified_at === null && $entry->flagged_at === null && $entry->photoVerified(),
+        );
+        $entries = $entries->values();
         $byState = $entries->countBy(fn (DtrEntry $entry) => $entry->verification());
 
         return [
@@ -254,6 +338,7 @@ class DtrService
                 'pending' => $byState[DtrEntry::PENDING] ?? 0,
                 'flagged' => $byState[DtrEntry::FLAGGED] ?? 0,
                 'verified' => $byState[DtrEntry::VERIFIED] ?? 0,
+                'photo_verified' => $byPhoto->count(),
             ],
         ];
     }
@@ -521,7 +606,7 @@ class DtrService
     {
         return $deployment->dtrEntries()
             ->whereBetween('log_date', [$from->toDateString(), $to->toDateString()])
-            ->with('weeklyReport')
+            ->with(['weeklyReport', ...DtrEntry::CHECK_IN_RELATIONS])
             ->orderBy('log_date')
             ->get()
             ->each(fn (DtrEntry $e) => $e->setRelation('deployment', $deployment));

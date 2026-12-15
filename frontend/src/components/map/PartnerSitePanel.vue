@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatDate } from '@/lib/format'
 import { useMapStore } from '@/stores/map'
 import type { GeocodeStatus } from '@/types/accounts'
 
-/** Partner's own site: address, geocode status and "Fix my pin". */
+/**
+ * Partner's own site: address, geocode status, "Fix my pin", and confirming the pin as the
+ * real site (photo check-ins are checked against it). Saving a moved pin confirms it too.
+ */
 const emit = defineEmits<{ focus: [id: number]; place: [id: number, company: string] }>()
 
 const store = useMapStore()
 const own = computed(() => store.features[0] ?? null)
+const confirmedAt = computed(() => own.value?.properties.location_confirmed_at ?? null)
 
 const statusText: Record<GeocodeStatus, string> = {
   located: 'Located automatically from your address.',
@@ -58,6 +63,36 @@ const sectionLabel = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text
         <p v-if="own.geometry" class="mt-1 font-mono text-xs text-ink/70">
           {{ own.geometry.coordinates[1].toFixed(5) }}, {{ own.geometry.coordinates[0].toFixed(5) }}
         </p>
+
+        <template v-if="own.geometry">
+          <p v-if="confirmedAt" class="mt-3 text-sm text-brand">
+            You confirmed this pin as your site on {{ formatDate(confirmedAt) }}.
+          </p>
+          <div
+            v-else
+            data-testid="confirm-site"
+            class="mt-3 rounded-md border border-accent/50 bg-accent/10 p-3"
+          >
+            <p class="text-sm font-medium text-ink">Is this pin exactly where your interns work?</p>
+            <p class="mt-1 text-xs leading-relaxed text-ink/75">
+              Interns' photo check-ins are checked against this pin. Until you confirm it, their
+              check-ins are flagged for your review. If it's in the wrong spot, use Fix my pin
+              instead: saving the new spot confirms it.
+            </p>
+            <button
+              v-if="!store.editMode"
+              type="button"
+              :disabled="store.confirming"
+              class="mt-2.5 h-9 w-full rounded-md bg-brand px-3 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
+              @click="store.confirmLocation(own.id)"
+            >
+              {{ store.confirming ? 'Confirming…' : 'Yes, this is my site' }}
+            </button>
+            <p v-if="store.confirmError" role="alert" class="mt-2 text-sm text-red-700">
+              {{ store.confirmError }}
+            </p>
+          </div>
+        </template>
       </section>
 
       <section>

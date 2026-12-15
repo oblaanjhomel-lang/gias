@@ -91,6 +91,15 @@ export function partnerPopup(p: PartnerProperties, lat: number, lng: number): st
       </div>`
     : ''
 
+  // Admin / coordinator only (not sent to students).
+  const sitePin =
+    p.location_confirmed_at === undefined
+      ? ''
+      : `<div class="gias-popup__section">
+          <div class="gias-popup__label">Site pin</div>
+          <div>${p.location_confirmed_at ? 'Confirmed by the partner' : 'Not confirmed by the partner yet'}</div>
+        </div>`
+
   return `
     <div class="gias-popup">
       <div class="gias-popup__title">${escapeHtml(p.company_name)}</div>
@@ -103,6 +112,7 @@ export function partnerPopup(p: PartnerProperties, lat: number, lng: number): st
       </div>
       ${byProgram}
       ${contact}
+      ${sitePin}
       <div class="gias-popup__coords">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
     </div>`
 }

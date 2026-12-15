@@ -38,6 +38,10 @@ class StudentApprovalResource extends JsonResource
             'created_at' => $this->created_at?->toIso8601String(),
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             'review_note' => $this->review_note,
+            // Photo check-in: null when the student didn't consent at registration.
+            'face_enrolment' => $profile?->latestFaceEnrolment
+                ? new FaceEnrolmentResource($profile->latestFaceEnrolment)
+                : null,
         ];
     }
 }

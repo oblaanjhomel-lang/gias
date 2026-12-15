@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { downloadDocument } from '@/api/approvals'
 import ApprovalCard from '@/components/ApprovalCard.vue'
+import FaceEnrolmentQueue from '@/components/face/FaceEnrolmentQueue.vue'
 import ReturnRegistrationDialog from '@/components/ReturnRegistrationDialog.vue'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import { useApprovalsStore } from '@/stores/approvals'
@@ -362,6 +363,8 @@ const emptyMessage = computed(() => {
         </div>
       </nav>
     </div>
+
+    <FaceEnrolmentQueue class="border-t border-ink/10 pt-6" @changed="store.refreshCounts()" />
 
     <ReturnRegistrationDialog
       v-if="returning"

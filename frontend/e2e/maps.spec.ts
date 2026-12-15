@@ -1,4 +1,4 @@
-import { expect, test } from './support/fixtures'
+import { expect, test, todayLabel } from './support/fixtures'
 import { MAP, centre, distance, drag } from './support/leaflet'
 
 test('partner fixes their pin: a drag can be undone, then saved', async ({ signedInAs }) => {
@@ -50,6 +50,86 @@ test('partner fixes their pin: a drag can be undone, then saved', async ({ signe
   await partner.reload()
   await expect(coordinates).toHaveText(`${lat.toFixed(5)}, ${lng.toFixed(5)}`)
   await expect(partner.getByText('Pinned manually.')).toBeVisible()
+})
+
+test('a pin the admin moves must be confirmed again by the partner', async ({ signedInAs }) => {
+  const COMPANY = 'Mati Coastal Resource Center'
+  const partner = await signedInAs('mapPartner')
+  const admin = await signedInAs('admin')
+  const today = await todayLabel(partner)
+
+  // Saved by the partner (previous test): confirmed.
+  await partner.goto('/partner/map')
+  const confirmed = partner.getByText(/You confirmed this pin as your site on /)
+  await expect(confirmed).toHaveText(`You confirmed this pin as your site on ${today}.`)
+  const confirmBox = partner.getByTestId('confirm-site')
+  await expect(confirmBox).toBeHidden()
+
+  // The admin moves it.
+  await admin.goto('/admin/map')
+  const map = admin.getByRole('region', { name: MAP })
+  const marker = map.getByTitle(COMPANY, { exact: true })
+  await expect(marker).toBeVisible()
+  await admin.getByRole('button', { name: /^Edit pins/ }).click()
+  await drag(admin, marker, -40, -30)
+  const bar = admin.getByRole('status').filter({ hasText: `Move ${COMPANY} here?` })
+  await expect(bar).toContainText('The partner will have to confirm the new spot as their site.')
+  await bar.getByRole('button', { name: 'Save' }).click()
+  await expect(bar).toBeHidden()
+  await admin.getByRole('button', { name: /^Edit pins/ }).click()
+
+  const popup = admin.locator('.leaflet-popup-content')
+  const openPopup = () =>
+    admin.getByRole('listitem').filter({ hasText: COMPANY }).getByRole('button').click()
+  await openPopup()
+  await expect(popup).toContainText('Not confirmed by the partner yet')
+
+  // The partner is asked to confirm, and confirms it as is.
+  await partner.reload()
+  await expect(confirmed).toBeHidden()
+  await expect(confirmBox).toContainText('Is this pin exactly where your interns work?')
+  await confirmBox.getByRole('button', { name: 'Yes, this is my site' }).click()
+  await expect(confirmBox).toBeHidden()
+  await expect(confirmed).toHaveText(`You confirmed this pin as your site on ${today}.`)
+  await partner.reload()
+  await expect(confirmed).toBeVisible()
+
+  await admin.reload()
+  await openPopup()
+  await expect(popup).toContainText('Confirmed by the partner')
+})
+
+test('admin sets the photo check-in radius', async ({ signedInAs }) => {
+  const admin = await signedInAs('admin')
+  await admin.goto('/admin/map')
+
+  const section = admin.getByRole('region', { name: 'Check-in radius' })
+  const radius = section.getByLabel('Check-in radius in metres')
+  const save = section.getByRole('button', { name: 'Save' })
+  await expect(radius).toHaveValue('150')
+  await expect(section).toContainText('100–200 m.')
+  await expect(save).toBeDisabled()
+
+  // Outside 100–200 m: the browser refuses the form and nothing is saved.
+  await radius.fill('250')
+  await save.click()
+  expect(
+    await radius.evaluate((input: { validity: { valid: boolean } }) => input.validity.valid),
+  ).toBe(false)
+
+  try {
+    await radius.fill('120')
+    await save.click()
+    await expect(section).toContainText(/Last changed by .+ on /)
+    await expect(save).toBeDisabled()
+    await admin.reload()
+    await expect(radius).toHaveValue('120')
+  } finally {
+    // Other runs start from the default.
+    await radius.fill('150')
+    await save.click()
+    await expect(save).toBeDisabled()
+  }
 })
 
 test('admin places a partner that has no location', async ({ signedInAs }) => {

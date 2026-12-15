@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'company_name', 'contact_person', 'contact_number', 'address', 'city', 'province',
-    'location', 'geocode_status', 'intern_slots',
+    'location', 'geocode_status', 'location_confirmed_at', 'intern_slots',
 ])]
 class IndustryPartner extends Model
 {
@@ -36,6 +36,7 @@ class IndustryPartner extends Model
             'location' => Point::class,
             'province' => Province::class,
             'geocode_status' => GeocodeStatus::class,
+            'location_confirmed_at' => 'datetime',
             'intern_slots' => 'integer',
         ];
     }

@@ -49,6 +49,12 @@ export async function updateLocation(
   return data
 }
 
+/** "Yes, this is my site": the partner confirms their own pin as is. */
+export async function confirmLocation(partnerId: number): Promise<PartnerFeature> {
+  const { data } = await http.post<PartnerFeature>(`${BASE}/partners/${partnerId}/location/confirm`)
+  return data
+}
+
 export async function getNearby(): Promise<NearbyResult> {
   const { data } = await http.get<{
     data: NearbyPartner[]

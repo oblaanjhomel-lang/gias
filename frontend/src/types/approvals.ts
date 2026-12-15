@@ -1,5 +1,6 @@
 // Mirrors backend StudentApprovalResource / PartnerApprovalResource / ApprovalCountsResource.
 import type { GeocodeStatus, IndustryPartner, Program, Province, Status } from '@/types/accounts'
+import type { FaceCapture, FaceEnrolment } from '@/types/face'
 
 export type ApprovalTab = 'partners' | 'students'
 
@@ -37,6 +38,8 @@ export interface StudentApproval {
   created_at: string
   reviewed_at: string | null
   review_note: string | null
+  /** Photo check-in: null when the student didn't consent at registration. */
+  face_enrolment: FaceEnrolment | null
 }
 
 export interface PartnerDocument {
@@ -55,6 +58,8 @@ export interface PartnerApproval extends IndustryPartner {
 
 export interface ApprovalCounts {
   students_pending: number
+  /** Photo check-in selfies of active students, waiting for review. */
+  face_enrolments_pending: number
   partners_pending: number
 }
 
@@ -76,6 +81,8 @@ export interface StudentRegistrationPayload {
   address: string
   city: string
   province: Province | ''
+  /** Optional photo check-in: consent is given by sending it. */
+  face?: FaceCapture | null
 }
 
 export interface PartnerRegistrationPayload {

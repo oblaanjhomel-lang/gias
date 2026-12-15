@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { formatDate } from '@/lib/format'
 import { useMapStore } from '@/stores/map'
 import { PROVINCES, type Province } from '@/types/accounts'
 import { SATURATIONS, type Saturation } from '@/types/map'
@@ -38,6 +39,23 @@ const coveragePercent = computed(() =>
     ? '—'
     : `${coverage.value.percent}%`,
 )
+
+// Photo check-in radius (admin): edited locally, saved on "Save".
+const radiusDraft = ref<number | null>(null)
+watch(
+  () => store.checkIn?.radius_m,
+  (value) => {
+    radiusDraft.value = value ?? null
+  },
+  { immediate: true },
+)
+const radiusChanged = computed(
+  () => store.checkIn !== null && radiusDraft.value !== store.checkIn.radius_m,
+)
+
+function saveRadius(): void {
+  if (radiusDraft.value !== null) void store.saveCheckInRadius(radiusDraft.value)
+}
 
 const sectionLabel = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70 uppercase'
 const chip =
@@ -183,6 +201,47 @@ const chip =
           <option :value="50">50 km</option>
         </select>
       </div>
+    </section>
+
+    <!-- Photo check-in radius (admin) -->
+    <section v-if="isAdmin" aria-labelledby="check-in-radius-heading">
+      <h2 id="check-in-radius-heading" :class="sectionLabel">Check-in radius</h2>
+      <p class="mt-1 text-xs leading-relaxed text-ink/70">
+        How far from a partner's pin an intern's photo check-in may be. Farther check-ins are
+        flagged for the partner's review.
+      </p>
+      <form v-if="store.checkIn" class="mt-2 flex items-center gap-2" @submit.prevent="saveRadius">
+        <label for="check-in-radius" class="sr-only">Check-in radius in metres</label>
+        <input
+          id="check-in-radius"
+          v-model.number="radiusDraft"
+          type="number"
+          inputmode="numeric"
+          :min="store.checkIn.min_radius_m"
+          :max="store.checkIn.max_radius_m"
+          step="1"
+          required
+          class="h-9 w-24 rounded-md border border-ink/25 bg-white px-2 font-mono text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand"
+        />
+        <span class="text-sm text-ink/75">m</span>
+        <button
+          type="submit"
+          :disabled="!radiusChanged || store.checkInSaving"
+          class="ml-auto h-9 rounded-md bg-brand px-3 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
+        >
+          {{ store.checkInSaving ? 'Saving…' : 'Save' }}
+        </button>
+      </form>
+      <p v-if="store.checkIn" class="mt-1.5 text-xs text-ink/70">
+        {{ store.checkIn.min_radius_m }}–{{ store.checkIn.max_radius_m }} m.
+        <template v-if="store.checkIn.updated_by && store.checkIn.updated_at">
+          Last changed by {{ store.checkIn.updated_by }} on
+          {{ formatDate(store.checkIn.updated_at) }}.
+        </template>
+      </p>
+      <p v-if="store.checkInError" role="alert" class="mt-1.5 text-sm text-red-700">
+        {{ store.checkInError }}
+      </p>
     </section>
 
     <!-- Admin pin tools -->

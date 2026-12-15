@@ -201,7 +201,7 @@ class MapTest extends TestCase
 
         $this->assertSame(['Alpha Foods', 'Bravo Tech'], array_keys($features)); // no full, no pending
         foreach ($features as $properties) {
-            foreach (['contact_person', 'contact_number', 'email', 'address', 'interns_by_program'] as $hidden) {
+            foreach (['contact_person', 'contact_number', 'email', 'address', 'interns_by_program', 'location_confirmed_at'] as $hidden) {
                 $this->assertArrayNotHasKey($hidden, $properties);
             }
         }
@@ -266,6 +266,70 @@ class MapTest extends TestCase
 
         $this->patchJson("/api/map/partners/{$this->coordinator->id}/location", ['latitude' => 7.3, 'longitude' => 125.7])
             ->assertNotFound(); // not a partner
+    }
+
+    // Pin confirmation (photo check-in)
+
+    public function test_a_partner_moving_their_own_pin_confirms_it_and_an_admin_move_resets_it(): void
+    {
+        $this->travelTo('2026-12-15 09:30:00');
+
+        $this->actingAs($this->bravo->user, 'web')
+            ->patchJson("/api/map/partners/{$this->bravo->user_id}/location", ['latitude' => 7.31, 'longitude' => 125.69])
+            ->assertOk()
+            ->assertJsonPath('properties.location_confirmed_at', now()->toIso8601String());
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->admin, 'web')
+            ->patchJson("/api/map/partners/{$this->bravo->user_id}/location", ['latitude' => 7.32, 'longitude' => 125.70])
+            ->assertOk()
+            ->assertJsonPath('properties.location_confirmed_at', null);
+
+        $this->assertNull($this->bravo->fresh()->location_confirmed_at);
+    }
+
+    public function test_a_partner_confirms_their_own_pin_without_moving_it(): void
+    {
+        $this->travelTo('2026-12-15 09:30:00');
+
+        $this->actingAs($this->alpha->user, 'web')
+            ->postJson("/api/map/partners/{$this->alpha->user_id}/location/confirm")
+            ->assertOk()
+            ->assertJsonPath('properties.location_confirmed_at', now()->toIso8601String())
+            ->assertJsonPath('geometry.coordinates', [125.8078, 7.4478]);
+
+        $alpha = $this->alpha->fresh();
+        $this->assertTrue($alpha->location_confirmed_at->equalTo(now()));
+        $this->assertSame(GeocodeStatus::Located, $alpha->geocode_status);
+    }
+
+    public function test_only_the_partner_can_confirm_their_own_located_pin(): void
+    {
+        // Another partner's pin.
+        $this->actingAs($this->bravo->user, 'web')
+            ->postJson("/api/map/partners/{$this->alpha->user_id}/location/confirm")
+            ->assertForbidden();
+
+        // No pin yet.
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->echo->user, 'web')
+            ->postJson("/api/map/partners/{$this->echo->user_id}/location/confirm")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('location');
+
+        // Other roles, including the admin.
+        foreach ([$this->admin, $this->coordinator, $this->nearTagum->user] as $user) {
+            $this->app['auth']->forgetGuards();
+            $this->actingAs($user, 'web')
+                ->postJson("/api/map/partners/{$this->alpha->user_id}/location/confirm")
+                ->assertForbidden();
+        }
+
+        $this->app['auth']->forgetGuards();
+        $this->postJson("/api/map/partners/{$this->alpha->user_id}/location/confirm")->assertUnauthorized();
+
+        $this->assertNull($this->alpha->fresh()->location_confirmed_at);
+        $this->assertNull($this->echo->fresh()->location_confirmed_at);
     }
 
     public function test_unlocated_partners_for_admin_only(): void

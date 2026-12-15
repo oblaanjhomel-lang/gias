@@ -47,6 +47,28 @@ return [
         'late_entry_days' => 3,
     ],
 
+    // Photo check-in: face enrolment. The template is the face descriptor computed in the browser
+    // (@vladmandic/human, faceres model: 1024 numbers). consent_version names the consent text the
+    // student agreed to (frontend FaceConsent.vue); change both together.
+    'face' => [
+        'embedding_length' => 1024,
+        'consent_version' => '2026-12-15',
+        'photo_max_kb' => 2048,
+        // Similarity (0–1, Human's formula, see CheckInService::similarity) at or above which the
+        // check-in face matches the enrolled one.
+        'match_threshold' => 0.5,
+    ],
+
+    // Photo check-in (attendance). Retries are allowed for window_minutes from a slot's first
+    // attempt; a liveness prompt token is valid for challenge_seconds.
+    'check_in' => [
+        'window_minutes' => 5,
+        'challenge_seconds' => 120,
+        // Check-in photos are deleted this many days after the deployment closes (or is
+        // withdrawn); the times and statuses stay (gias:purge-check-in-photos, daily).
+        'photo_retention_days' => 90,
+    ],
+
     // Intern evaluations (Industry Partner rates, OJT Coordinator reviews).
     'evaluation' => [
         // Ordered. Keys are stored in evaluations.ratings; labels are snapshotted at submit.

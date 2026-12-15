@@ -224,7 +224,7 @@ class DtrVerificationTest extends TestCase
         $this->as($this->partner->user)->getJson('/api/partner/dtr')
             ->assertOk()
             ->assertJsonCount(3, 'data')
-            ->assertJsonPath('meta', ['pending' => 1, 'flagged' => 1, 'verified' => 1])
+            ->assertJsonPath('meta', ['pending' => 1, 'flagged' => 1, 'verified' => 1, 'photo_verified' => 0])
             ->assertJsonPath('data.0.date', '2026-11-10')
             ->assertJsonPath('data.0.deployment_id', $this->deployment->id)
             ->assertJsonPath('data.0.intern', ['name' => 'Juan Intern', 'student_number' => $this->student->student_number])

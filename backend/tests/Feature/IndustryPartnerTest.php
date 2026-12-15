@@ -171,7 +171,11 @@ class IndustryPartnerTest extends TestCase
 
     public function test_manual_coordinates_are_saved_as_a_manual_pin(): void
     {
-        $partner = IndustryPartner::factory()->create(['geocode_status' => GeocodeStatus::Failed]);
+        $partner = IndustryPartner::factory()->create([
+            'location' => Point::makeGeodetic(7.4478, 125.8078),
+            'geocode_status' => GeocodeStatus::Manual,
+            'location_confirmed_at' => now(),
+        ]);
 
         $this->actingAs($this->admin, 'web')->putJson("/api/admin/partners/{$partner->user_id}", $this->payload([
             'email' => $partner->user->email,
@@ -184,6 +188,8 @@ class IndustryPartnerTest extends TestCase
             ->assertJsonPath('data.longitude', 125.6847);
 
         Http::assertNothingSent();
+        // Moved by the admin: the partner has to confirm their site again.
+        $this->assertNull($partner->fresh()->location_confirmed_at);
     }
 
     public function test_manual_coordinates_must_be_inside_the_davao_region(): void
@@ -211,6 +217,7 @@ class IndustryPartnerTest extends TestCase
             'province' => Province::DavaoDelNorte,
             'location' => Point::makeGeodetic(7.4478, 125.8078),
             'geocode_status' => GeocodeStatus::Located,
+            'location_confirmed_at' => now(),
         ]);
         $this->actingAs($this->admin, 'web');
 
@@ -224,6 +231,7 @@ class IndustryPartnerTest extends TestCase
             ->assertJsonPath('data.intern_slots', 9)
             ->assertJsonPath('data.latitude', 7.4478);
         Http::assertNothingSent();
+        $this->assertNotNull($partner->fresh()->location_confirmed_at); // pin unchanged: still confirmed
 
         // City/province changed: looked up again.
         $this->putJson("/api/admin/partners/{$partner->user_id}", $this->payload([
@@ -234,6 +242,7 @@ class IndustryPartnerTest extends TestCase
             ->assertJsonPath('data.geocode_status', 'located')
             ->assertJsonPath('data.latitude', 7.0731);
         Http::assertSentCount(1);
+        $this->assertNull($partner->fresh()->location_confirmed_at); // new pin: unconfirmed
     }
 
     public function test_admin_deactivates_activates_and_deletes_a_partner(): void

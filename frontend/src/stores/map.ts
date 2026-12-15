@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
+import * as checkInApi from '@/api/checkIn'
 import * as mapApi from '@/api/map'
 import * as programsApi from '@/api/programs'
 import { errorMessage } from '@/lib/apiErrors'
 import type { Program } from '@/types/accounts'
 import type { Role } from '@/types/auth'
+import type { CheckInSettings } from '@/types/checkIn'
 import type {
   LatLng,
   MapConfig,
@@ -50,6 +52,15 @@ export const useMapStore = defineStore('map', {
     pendingMove: null as { id: number; company: string; lat: number; lng: number } | null,
     saving: false,
     saveError: null as string | null,
+
+    // "Yes, this is my site" (partner)
+    confirming: false,
+    confirmError: null as string | null,
+
+    // Photo check-in radius (admin)
+    checkIn: null as CheckInSettings | null,
+    checkInSaving: false,
+    checkInError: null as string | null,
   }),
 
   getters: {
@@ -86,7 +97,7 @@ export const useMapStore = defineStore('map', {
         if (role === 'admin' || role === 'coordinator') {
           tasks.push(this.fetchSummary(true), this.loadPrograms())
         }
-        if (role === 'admin') tasks.push(this.fetchUnlocated(true))
+        if (role === 'admin') tasks.push(this.fetchUnlocated(true), this.fetchCheckInSettings())
         if (role === 'student') tasks.push(this.fetchNearby(true))
         await Promise.all(tasks)
       } catch (e) {
@@ -203,11 +214,7 @@ export const useMapStore = defineStore('map', {
       this.saving = true
       this.saveError = null
       try {
-        const feature = await mapApi.updateLocation(id, at.lat, at.lng)
-        // A new array, not splice/push: the map redraws its markers when `features` is replaced.
-        this.features = this.features.some((f) => f.id === feature.id)
-          ? this.features.map((f) => (f.id === feature.id ? feature : f))
-          : [...this.features, feature]
+        this.replaceFeature(await mapApi.updateLocation(id, at.lat, at.lng))
 
         this.placing = null
         this.draft = null
@@ -222,6 +229,51 @@ export const useMapStore = defineStore('map', {
         return false
       } finally {
         this.saving = false
+      }
+    },
+
+    /** A new array, not splice/push: the map redraws its markers when `features` is replaced. */
+    replaceFeature(feature: PartnerFeature): void {
+      this.features = this.features.some((f) => f.id === feature.id)
+        ? this.features.map((f) => (f.id === feature.id ? feature : f))
+        : [...this.features, feature]
+    },
+
+    /** Partner: "Yes, this is my site". */
+    async confirmLocation(id: number): Promise<void> {
+      this.confirming = true
+      this.confirmError = null
+      try {
+        this.replaceFeature(await mapApi.confirmLocation(id))
+      } catch (e) {
+        this.confirmError = errorMessage(e, 'Could not confirm your site.')
+      } finally {
+        this.confirming = false
+      }
+    },
+
+    // Photo check-in radius (admin)
+
+    async fetchCheckInSettings(): Promise<void> {
+      this.checkInError = null
+      try {
+        this.checkIn = await checkInApi.getSettings()
+      } catch (e) {
+        this.checkInError = errorMessage(e, 'Could not load the check-in radius.')
+      }
+    },
+
+    async saveCheckInRadius(radiusM: number): Promise<boolean> {
+      this.checkInSaving = true
+      this.checkInError = null
+      try {
+        this.checkIn = await checkInApi.updateSettings(radiusM)
+        return true
+      } catch (e) {
+        this.checkInError = errorMessage(e, 'Could not save the check-in radius.')
+        return false
+      } finally {
+        this.checkInSaving = false
       }
     },
   },

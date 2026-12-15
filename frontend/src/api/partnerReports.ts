@@ -79,6 +79,14 @@ export async function verifyDtrDays(deploymentId: number, dates: string[]): Prom
   return data.data
 }
 
+/** A check-in photo of one of the partner's interns, as an object URL. Revoke it when done. */
+export async function checkInPhotoUrl(checkInId: number): Promise<string> {
+  const { data } = await http.get<Blob>(`/api/partner/check-ins/${checkInId}/photo`, {
+    responseType: 'blob',
+  })
+  return URL.createObjectURL(data)
+}
+
 /** Undo a day's verification, so the student can change it again. */
 export async function unverifyDtrDay(deploymentId: number, date: string): Promise<DtrEntry> {
   const { data } = await http.delete<{ data: DtrEntry }>(

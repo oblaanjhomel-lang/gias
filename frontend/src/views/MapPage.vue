@@ -208,6 +208,11 @@ const barButton =
         >
           <p class="text-sm text-ink">
             Move <strong>{{ store.pendingMove.company }}</strong> here?
+            <template v-if="role === 'admin'">
+              <br /><span class="text-xs text-ink/70">
+                The partner will have to confirm the new spot as their site.
+              </span>
+            </template>
           </p>
           <button
             type="button"

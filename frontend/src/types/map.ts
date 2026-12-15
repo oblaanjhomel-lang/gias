@@ -24,6 +24,11 @@ export interface PartnerProperties {
   geocode_status: GeocodeStatus
   /** Not sent to students. */
   interns_by_program?: { code: string; count: number }[]
+  /**
+   * When the partner confirmed this pin as their site (photo check-in); null = not confirmed.
+   * Not sent to students.
+   */
+  location_confirmed_at?: string | null
   /** Admin, coordinator, and a partner viewing their own feature. */
   contact_person?: string
   contact_number?: string | null

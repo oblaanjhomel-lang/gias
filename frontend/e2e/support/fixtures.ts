@@ -1,4 +1,10 @@
-import { expect, test as base, type BrowserContext, type Page } from '@playwright/test'
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Page,
+} from '@playwright/test'
 import { storageStatePath, type Account } from './accounts'
 
 /**
@@ -13,8 +19,11 @@ async function blockExternal(context: BrowserContext): Promise<void> {
 }
 
 export const test = base.extend<{
-  /** A page signed in as the account, in its own browser context (cookies apart). */
-  signedInAs: (account: Account) => Promise<Page>
+  /**
+   * A page signed in as the account, in its own browser context (cookies apart). `options` adds
+   * to the context (e.g. a phone's user agent, geolocation).
+   */
+  signedInAs: (account: Account, options?: BrowserContextOptions) => Promise<Page>
 }>({
   context: async ({ context }, use) => {
     await blockExternal(context)
@@ -23,12 +32,13 @@ export const test = base.extend<{
 
   signedInAs: async ({ browser, baseURL, timezoneId, locale }, use) => {
     const contexts: BrowserContext[] = []
-    await use(async (account) => {
+    await use(async (account, options = {}) => {
       const context = await browser.newContext({
         storageState: storageStatePath(account),
         baseURL,
         timezoneId,
         locale,
+        ...options,
       })
       await blockExternal(context)
       contexts.push(context)

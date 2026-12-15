@@ -45,6 +45,11 @@ class MapController extends Controller
         ));
     }
 
+    public function confirmLocation(Request $request, User $partner): JsonResponse
+    {
+        return response()->json($this->mapService->confirmPartnerLocation($request->user(), $partner));
+    }
+
     public function nearby(Request $request): AnonymousResourceCollection
     {
         $result = $this->mapService->nearbyForStudent($request->user());

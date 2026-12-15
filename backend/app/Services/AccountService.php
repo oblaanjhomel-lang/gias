@@ -15,6 +15,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  */
 class AccountService
 {
+    public function __construct(private readonly FaceEnrolmentService $faceEnrolments) {}
+
     /**
      * Admin accounts, and the acting admin's own account, can never be changed through
      * the account-management endpoints.
@@ -35,8 +37,8 @@ class AccountService
     }
 
     /**
-     * Change status. Deactivating signs the user out everywhere immediately.
-     * Call inside the caller's transaction.
+     * Change status. Deactivating signs the user out everywhere immediately, and deletes a
+     * student's face data (selfies and templates). Call inside the caller's transaction.
      */
     public function applyStatus(User $user, UserStatus $status): void
     {
@@ -46,6 +48,7 @@ class AccountService
             // Invalidate "keep me signed in" cookies too, or they'd silently log the user back in.
             $user->setRememberToken(Str::random(60));
             DB::table('sessions')->where('user_id', $user->id)->delete();
+            $this->faceEnrolments->purge($user);
         }
 
         $user->save();
@@ -68,6 +71,7 @@ class AccountService
         DB::transaction(function () use ($user) {
             DB::table('sessions')->where('user_id', $user->id)->delete();
             Password::broker()->deleteToken($user); // unused set-password link
+            $this->faceEnrolments->purge($user); // the rows would cascade, but not the selfies
             $user->delete();
         });
     }

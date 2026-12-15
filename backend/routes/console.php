@@ -25,3 +25,10 @@ Schedule::command('gias:prune-assistant')
     ->dailyAt('02:30')
     ->timezone('Asia/Manila')
     ->withoutOverlapping();
+
+// Photo check-in: delete check-in photos 90 days (gias.check_in.photo_retention_days) after
+// the deployment closes or is withdrawn; the times and statuses stay.
+Schedule::command('gias:purge-check-in-photos')
+    ->dailyAt('02:45')
+    ->timezone('Asia/Manila')
+    ->withoutOverlapping();

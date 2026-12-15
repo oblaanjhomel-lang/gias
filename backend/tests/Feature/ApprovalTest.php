@@ -255,11 +255,11 @@ class ApprovalTest extends TestCase
         $this->partner();
 
         $this->actingAs($this->admin, 'web')->getJson('/api/approvals/counts')
-            ->assertOk()->assertExactJson(['students_pending' => 3, 'partners_pending' => 1]);
+            ->assertOk()->assertExactJson(['students_pending' => 3, 'partners_pending' => 1, 'face_enrolments_pending' => 0]);
 
         $this->app['auth']->forgetGuards();
         $this->actingAs($this->bsitCoordinator, 'web')->getJson('/api/approvals/counts')
-            ->assertOk()->assertExactJson(['students_pending' => 2, 'partners_pending' => 0]);
+            ->assertOk()->assertExactJson(['students_pending' => 2, 'partners_pending' => 0, 'face_enrolments_pending' => 0]);
     }
 
     // Documents

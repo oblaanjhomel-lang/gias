@@ -106,6 +106,19 @@ export const ACCOUNTS = {
   mapStudent: { email: 'student01@demo.gias.test', password: 'password', home: '/student' },
   /** Student whose home address could not be geocoded: the maps test. */
   noHomeStudent: { email: 'student60@demo.gias.test', password: 'password', home: '/student' },
+  /**
+   * Andrea Santos (student31): BSENTREP intern at partner06 (Mindanao Food Processing, Panabo),
+   * which no other test uses: the photo check-in test.
+   */
+  checkInStudent: { email: 'student31@demo.gias.test', password: 'password', home: '/student' },
+  /** Bryan Santos (student32), also at partner06: the photo check-in partner test. */
+  flaggedCheckInStudent: {
+    email: 'student32@demo.gias.test',
+    password: 'password',
+    home: '/student',
+  },
+  /** Mindanao Food Processing Corp. (partner06): the photo check-in tests. */
+  checkInPartner: { email: 'partner06@demo.gias.test', password: 'password', home: '/partner' },
   /** Cherry Mae Ocampo, BSMB coordinator: the notifications test. No other test uses BSMB. */
   notificationsCoordinator: {
     email: 'demo.coordinator.bsmb@dnsc.edu.ph',

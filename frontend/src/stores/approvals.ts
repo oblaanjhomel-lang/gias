@@ -24,7 +24,11 @@ export const useApprovalsStore = defineStore('approvals', {
     students: [] as StudentApproval[],
     partners: [] as PartnerApproval[],
     meta: null as PaginationMeta | null,
-    counts: { students_pending: 0, partners_pending: 0 } as ApprovalCounts,
+    counts: {
+      students_pending: 0,
+      partners_pending: 0,
+      face_enrolments_pending: 0,
+    } as ApprovalCounts,
     /** Cards acted on since the last fetch: updated in place, dropped on the next refresh. */
     outcomes: {} as Record<number, ApprovalOutcome>,
 

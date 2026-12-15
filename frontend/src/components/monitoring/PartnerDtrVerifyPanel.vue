@@ -1,20 +1,23 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useId } from 'vue'
 import * as partnerApi from '@/api/partnerReports'
 import DtrVerificationChip from '@/components/monitoring/DtrVerificationChip.vue'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import { formatDate, formatMinutes } from '@/lib/format'
-import type { PartnerDtrCounts, PartnerDtrDay } from '@/types/monitoring'
+import { FLAG_LABELS, SLOT_LABELS, type CheckInSlotName } from '@/types/checkIn'
+import type { DtrSlotCheckIn, PartnerDtrCounts, PartnerDtrDay } from '@/types/monitoring'
 
 /**
  * Optional daily DTR verification for the on-site supervisor: every logged day in a week that
  * isn't countersigned yet, grouped by intern. Verify (locks the day for the intern), undo, or
  * flag with a note (the intern must fix it before submitting the week). Countersigning the week
  * still confirms all of its days, so using this list is optional.
+ * Days verified by photo check-in are left out: only times typed by hand ("No photo") and flagged
+ * check-ins (with their photo) need a look.
  */
 const uid = useId()
 const days = ref<PartnerDtrDay[]>([])
-const counts = ref<PartnerDtrCounts>({ pending: 0, flagged: 0, verified: 0 })
+const counts = ref<PartnerDtrCounts>({ pending: 0, flagged: 0, verified: 0, photo_verified: 0 })
 const loading = ref(true)
 const error = ref<string | null>(null)
 /** `${deployment_id}:${date}` or `all:${deployment_id}` while a request runs. */
@@ -114,6 +117,55 @@ const times = (day: PartnerDtrDay) =>
     .filter(Boolean)
     .join(' · ')
 
+// Photo check-in per logged time
+
+interface SlotNote {
+  slot: CheckInSlotName
+  time: string
+  checkIn: DtrSlotCheckIn | null
+}
+
+const SLOTS: CheckInSlotName[] = ['am_in', 'am_out', 'pm_in', 'pm_out']
+
+/** The day's logged times with their check-in, or [] when the day has no photo check-in data. */
+const slotNotes = (day: PartnerDtrDay): SlotNote[] =>
+  day.check_ins
+    ? SLOTS.filter((slot) => day[slot]).map((slot) => ({
+        slot,
+        time: day[slot]!,
+        checkIn: day.check_ins![slot],
+      }))
+    : []
+
+const flagText = (checkIn: DtrSlotCheckIn) =>
+  checkIn.flags
+    .map((flag) =>
+      flag === 'location' && checkIn.distance_m !== null
+        ? `${FLAG_LABELS[flag]} (${checkIn.distance_m} m away)`
+        : FLAG_LABELS[flag],
+    )
+    .join('; ')
+
+/** Check-in id → object URL of its photo, while shown. */
+const photos = reactive<Record<number, string>>({})
+const photoErrors = reactive<Record<number, string>>({})
+
+async function togglePhoto(id: number): Promise<void> {
+  if (photos[id]) {
+    URL.revokeObjectURL(photos[id])
+    delete photos[id]
+    return
+  }
+  delete photoErrors[id]
+  try {
+    photos[id] = await partnerApi.checkInPhotoUrl(id)
+  } catch (e) {
+    photoErrors[id] = errorMessage(e, 'Could not load the photo.')
+  }
+}
+
+onBeforeUnmount(() => Object.values(photos).forEach((url) => URL.revokeObjectURL(url)))
+
 const pendingIn = (groupDays: PartnerDtrDay[]) =>
   groupDays.filter((d) => d.verification !== 'verified').length
 
@@ -130,11 +182,16 @@ const button =
       <p class="text-sm text-ink/70">
         <span class="font-mono text-ink">{{ counts.pending }}</span> to verify ·
         <span class="font-mono text-ink">{{ counts.flagged }}</span> flagged
+        <template v-if="counts.photo_verified">
+          · <span class="font-mono text-ink">{{ counts.photo_verified }}</span> verified by photo
+          check-in</template
+        >
       </p>
     </div>
     <p class="px-4 pt-1 text-sm text-ink/70">
       Optional: check days as your interns log them. A verified day is locked for the intern;
-      countersigning the weekly report confirms the whole week either way.
+      countersigning the weekly report confirms the whole week either way. Days verified by photo
+      check-in aren't listed; only times typed by hand and flagged check-ins are.
     </p>
 
     <p
@@ -224,6 +281,42 @@ const button =
               </template>
             </div>
           </div>
+
+          <ul
+            v-if="slotNotes(day).length"
+            class="mt-1.5 space-y-1 text-sm"
+            :aria-label="`Times on ${formatDate(day.date)} for ${group.name}`"
+          >
+            <li v-for="note in slotNotes(day)" :key="note.slot" class="flex flex-wrap gap-x-2">
+              <span class="w-14 text-ink/70">{{ SLOT_LABELS[note.slot] }}</span>
+              <span class="font-mono text-ink">{{ note.time }}</span>
+              <span v-if="!note.checkIn" class="text-ink/70">No photo (typed by hand)</span>
+              <span v-else-if="note.checkIn.verified" class="text-brand">Photo check-in ✓</span>
+              <template v-else>
+                <span class="text-red-800">Flagged: {{ flagText(note.checkIn) }}</span>
+                <button
+                  type="button"
+                  class="font-medium text-brand underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  :aria-expanded="Boolean(photos[note.checkIn.id])"
+                  @click="togglePhoto(note.checkIn.id)"
+                >
+                  {{ photos[note.checkIn.id] ? 'Hide photo' : 'See photo' }}
+                </button>
+                <img
+                  v-if="photos[note.checkIn.id]"
+                  :src="photos[note.checkIn.id]"
+                  :alt="`${SLOT_LABELS[note.slot]} check-in photo of ${group.name}, ${formatDate(day.date)}`"
+                  class="mt-1 basis-full rounded object-cover sm:max-w-40"
+                />
+                <span
+                  v-if="photoErrors[note.checkIn.id]"
+                  role="alert"
+                  class="basis-full text-red-700"
+                  >{{ photoErrors[note.checkIn.id] }}</span
+                >
+              </template>
+            </li>
+          </ul>
 
           <p v-if="day.flag_note && flagging !== key(day)" class="mt-1 text-sm text-red-800">
             Your note: {{ day.flag_note }}

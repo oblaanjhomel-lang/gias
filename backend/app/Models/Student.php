@@ -83,4 +83,22 @@ class Student extends Model
     {
         return $this->hasMany(AssessmentAttempt::class);
     }
+
+    /**
+     * @return HasMany<FaceEnrolment, $this>
+     */
+    public function faceEnrolments(): HasMany
+    {
+        return $this->hasMany(FaceEnrolment::class);
+    }
+
+    /**
+     * The newest enrolment, whatever its status (registration review shows it).
+     *
+     * @return HasOne<FaceEnrolment, $this>
+     */
+    public function latestFaceEnrolment(): HasOne
+    {
+        return $this->hasOne(FaceEnrolment::class)->latestOfMany();
+    }
 }

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
@@ -111,25 +112,61 @@ class MapService
      * Admin: any partner. Partner: only their own pin. Coordinates are validated against
      * config('gias.region_bounds') by UpdatePartnerLocationRequest. Returns the updated feature.
      *
+     * A partner placing their own pin confirms it as their site; a pin moved by the admin
+     * is unconfirmed until the partner confirms it again.
+     *
      * @return array<string, mixed>
      */
     public function updatePartnerLocation(User $actor, User $partnerUser, float $lat, float $lng): array
     {
-        $allowed = $actor->role === UserRole::Admin
-            || ($actor->role === UserRole::Partner && $actor->is($partnerUser));
+        $isOwnPin = $actor->role === UserRole::Partner && $actor->is($partnerUser);
 
-        if (! $allowed) {
+        if (! $isOwnPin && $actor->role !== UserRole::Admin) {
             throw new AccessDeniedHttpException('You can only move your own pin.');
         }
 
         $profile = $partnerUser->industryPartner()->firstOrFail();
         $profile->location = Point::makeGeodetic($lat, $lng);
         $profile->geocode_status = GeocodeStatus::Manual;
+        $profile->location_confirmed_at = $isOwnPin ? now() : null;
         $profile->save();
 
+        return $this->featureFor($profile, $actor);
+    }
+
+    /**
+     * "Yes, this is my site": the partner confirms their current pin without moving it.
+     *
+     * @return array<string, mixed>
+     */
+    public function confirmPartnerLocation(User $actor, User $partnerUser): array
+    {
+        if (! $actor->is($partnerUser)) {
+            throw new AccessDeniedHttpException('You can only confirm your own pin.');
+        }
+
+        $profile = $partnerUser->industryPartner()->firstOrFail();
+
+        if ($profile->location === null) {
+            throw ValidationException::withMessages([
+                'location' => 'Place your pin on the map first.',
+            ]);
+        }
+
+        $profile->location_confirmed_at = now();
+        $profile->save();
+
+        return $this->featureFor($profile, $actor);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function featureFor(IndustryPartner $profile, User $viewer): array
+    {
         $partner = $this->partnersQuery()->findOrFail($profile->id);
 
-        return $this->feature($partner, $actor, $this->internsByProgram([$partner->id])->get($partner->id, []));
+        return $this->feature($partner, $viewer, $this->internsByProgram([$partner->id])->get($partner->id, []));
     }
 
     /**
@@ -300,6 +337,7 @@ class MapService
 
         if ($viewer->role !== UserRole::Student) {
             $properties['interns_by_program'] = $internsByProgram;
+            $properties['location_confirmed_at'] = $partner->location_confirmed_at?->toIso8601String();
         }
 
         $seesContacts = in_array($viewer->role, [UserRole::Admin, UserRole::Coordinator], true)

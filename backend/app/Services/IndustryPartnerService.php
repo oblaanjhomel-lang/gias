@@ -96,6 +96,8 @@ class IndustryPartnerService
             if ($manual) {
                 $profile->location = Point::makeGeodetic((float) $data['latitude'], (float) $data['longitude']);
                 $profile->geocode_status = GeocodeStatus::Manual;
+                // Moved by the admin: the partner must confirm their site again.
+                $profile->location_confirmed_at = null;
             }
 
             $profile->save();
@@ -135,7 +137,7 @@ class IndustryPartnerService
 
     /**
      * Geocode the profile's address. On a miss the old point is cleared, since it belonged
-     * to a different address.
+     * to a different address. Either way the partner hasn't confirmed the new pin.
      */
     private function locate(IndustryPartner $profile): void
     {
@@ -143,6 +145,7 @@ class IndustryPartnerService
 
         $profile->location = $hit ? Point::makeGeodetic($hit['lat'], $hit['lng']) : null;
         $profile->geocode_status = $hit ? GeocodeStatus::Located : GeocodeStatus::Failed;
+        $profile->location_confirmed_at = null;
         $profile->save();
     }
 
