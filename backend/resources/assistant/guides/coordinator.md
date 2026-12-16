@@ -26,7 +26,7 @@ You manage the students of your own program: approve their accounts, run their a
 4. Publish when everything passes. Once a student starts it, a version is locked; use "Create new version" to change it. Publishing a new version archives the old one.
 
 **Choose how your program places students**
-Assessments → Placement method: Skills-based (students take the skills assessment and GIAS recommends partners by skill match) or Random draw (no skills assessment; GIAS draws the students in random order and gives each the nearest partner with an open slot). You can only change it while your program has no active placements, so it's set once per term.
+Assessments → Placement method: Skills-based (students take the skills assessment and GIAS recommends partners by skill match) or Random draw (no skills assessment; GIAS draws the students in random order and gives each the nearest partner with an open slot). You can change it at any time; students already placed keep their placements, and the new method applies to students placed from then on.
 
 **Reset a student's attempt**
 Assessments → Results → open the student's attempt → Reset, with a reason (10–500 characters). The student can then take it again.

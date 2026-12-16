@@ -45,7 +45,8 @@ class ProgramService
     }
 
     /**
-     * Switch the method. 422 while the program has active placements.
+     * Switch the method. Existing placements are kept. With gias.lock_placement_method on, 422
+     * while the program has active placements.
      *
      * @return array{program_id: int, program_code: string, placement_method: string, active_placements: int, locked: bool}
      */
@@ -56,7 +57,7 @@ class ProgramService
         DB::transaction(function () use ($program, $method) {
             $program = Program::query()->lockForUpdate()->findOrFail($program->id);
             $active = $this->activePlacements($program);
-            if ($active > 0 && $program->placement_method->value !== $method) {
+            if ($this->lockEnabled() && $active > 0 && $program->placement_method->value !== $method) {
                 throw ValidationException::withMessages([
                     'placement_method' => "{$program->code} has {$active} active ".($active === 1 ? 'placement' : 'placements')
                         .'. The placement method can be changed once none are active (for the next term).',
@@ -80,8 +81,13 @@ class ProgramService
             'program_code' => $program->code,
             'placement_method' => $program->placement_method->value,
             'active_placements' => $active,
-            'locked' => $active > 0,
+            'locked' => $this->lockEnabled() && $active > 0,
         ];
+    }
+
+    private function lockEnabled(): bool
+    {
+        return (bool) config('gias.lock_placement_method');
     }
 
     private function activePlacements(Program $program): int

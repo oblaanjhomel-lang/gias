@@ -52,7 +52,7 @@ class PlacementMethodTest extends TestCase
 
     // The setting
 
-    public function test_a_coordinator_switches_their_programs_method_until_placements_start(): void
+    public function test_a_coordinator_switches_their_programs_method_and_placements_are_kept(): void
     {
         $this->as($this->bsabCoordinator);
         $this->getJson('/api/placement-method')
@@ -66,6 +66,20 @@ class PlacementMethodTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.placement_method', 'random_draw');
         $this->assertSame(PlacementMethod::RandomDraw, $this->bsab->fresh()->placement_method);
+
+        // With placements active it can still switch; the placement stays.
+        $deployment = $this->deploy($this->bsabStudent(self::TAGUM, 'Placed Intern'), $this->partner('Farm Co', self::TAGUM, 2, accepts: [$this->bsab]));
+        $this->getJson('/api/placement-method')->assertJsonPath('data.locked', false)->assertJsonPath('data.active_placements', 1);
+        $this->putJson('/api/placement-method', ['placement_method' => 'skills'])->assertOk()->assertJsonPath('data.placement_method', 'skills');
+        $this->assertSame(PlacementMethod::Skills, $this->bsab->fresh()->placement_method);
+        $this->assertSame(DeploymentStatus::Active, $deployment->fresh()->status);
+    }
+
+    public function test_with_the_lock_on_the_method_only_changes_while_no_placement_is_active(): void
+    {
+        config(['gias.lock_placement_method' => true]);
+        $this->as($this->bsabCoordinator);
+        $this->putJson('/api/placement-method', ['placement_method' => 'random_draw'])->assertOk();
 
         // A placement starts the term: locked (saving the same method is harmless).
         $deployment = $this->deploy($this->bsabStudent(self::TAGUM, 'Placed Intern'), $this->partner('Farm Co', self::TAGUM, 2, accepts: [$this->bsab]));

@@ -109,8 +109,17 @@ watch(() => props.programId, load)
         {{ state.active_placements === 1 ? 'placement' : 'placements' }}. You can change the method
         once none are active (for the next term).
       </p>
+      <p
+        v-else-if="state.active_placements > 0 && choice !== state.placement_method"
+        class="rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 text-sm text-ink"
+        data-testid="placement-method-active-note"
+      >
+        {{ state.program_code }} has {{ state.active_placements }} active
+        {{ state.active_placements === 1 ? 'placement' : 'placements' }}. They stay as they are; the
+        new method applies to students placed from now on.
+      </p>
       <button
-        v-else
+        v-if="!state.locked"
         type="submit"
         :disabled="saving || choice === state.placement_method"
         class="h-10 rounded-md bg-brand px-4 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"

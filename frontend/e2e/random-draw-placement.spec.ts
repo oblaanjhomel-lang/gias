@@ -3,21 +3,26 @@ import { expect, test } from './support/fixtures'
 const STUDENT = 'Jerome Santos'
 const CURRENT_PARTNER = 'Kapalong Agri-Tech Cooperative'
 
-test('coordinator switches BTLED to random draw once nothing is active, then places by the draw', async ({
+test('coordinator switches BTLED to random draw, then places by the draw', async ({
   signedInAs,
 }) => {
   const coordinator = await signedInAs('drawCoordinator')
   const student = await signedInAs('drawStudent')
 
-  // BTLED has one active placement, so the placement method is locked.
+  // BTLED has one active placement; the coordinator can still switch, and it stays.
   await coordinator.goto('/coordinator/assessments')
   const card = coordinator.getByRole('region', { name: 'Placement method' })
-  await expect(card.getByTestId('placement-method-locked')).toContainText(
-    'BTLED has 1 active placement',
+  await expect(card.getByTestId('placement-method-locked')).toHaveCount(0)
+  await card.getByRole('radio', { name: /^Random draw/ }).check()
+  await expect(card.getByTestId('placement-method-active-note')).toContainText(
+    'BTLED has 1 active placement. They stay as they are',
   )
-  await expect(card.getByRole('radio', { name: /^Random draw/ })).toBeDisabled()
+  await card.getByRole('button', { name: 'Save placement method' }).click()
+  await expect(
+    card.getByText('Saved. Students in this program no longer need the skills test.'),
+  ).toBeVisible()
 
-  // Withdraw it (the end of the term, in effect).
+  // Withdraw that placement so the student can be drawn.
   await coordinator.goto('/coordinator/recommendations')
   const queueEntry = coordinator.getByRole('button', { name: new RegExp(`^${STUDENT} `) })
   await queueEntry.click()
@@ -25,15 +30,6 @@ test('coordinator switches BTLED to random draw once nothing is active, then pla
     .getByRole('button', { name: `Withdraw placement at ${CURRENT_PARTNER}` })
     .click()
   await expect(coordinator.getByText(`Withdrew ${STUDENT} from ${CURRENT_PARTNER}.`)).toBeVisible()
-
-  // Now the coordinator can switch to random draw.
-  await coordinator.goto('/coordinator/assessments')
-  await expect(card.getByTestId('placement-method-locked')).toBeHidden()
-  await card.getByRole('radio', { name: /^Random draw/ }).check()
-  await card.getByRole('button', { name: 'Save placement method' }).click()
-  await expect(
-    card.getByText('Saved. Students in this program no longer need the skills test.'),
-  ).toBeVisible()
 
   // The student is told there's no test to take.
   await student.goto('/student/assessments')

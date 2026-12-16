@@ -145,6 +145,11 @@ return [
         'items_per_skill' => 2,
     ],
 
+    // When true, a program's placement method (skills / random draw) can't change while the program
+    // has active placements, so it only changes between terms. Off for now: coordinators can
+    // switch at any time, and existing placements are kept as they are.
+    'lock_placement_method' => (bool) env('GIAS_LOCK_PLACEMENT_METHOD', false),
+
     // Revision R2: a partner's "fit from assessed students" counts students whose WSM score for
     // that partner is at least this (0–1).
     'partner_fit_threshold' => (float) env('GIAS_PARTNER_FIT_THRESHOLD', 0.60),

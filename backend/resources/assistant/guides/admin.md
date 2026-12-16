@@ -49,7 +49,7 @@ Evaluations has a CSV export; Analytics has deployment, partner, program and alg
 
 - **Coordinators are created by Admins only.** Partners and students register themselves; Admins approve partners, coordinators approve their program's students.
 - **One assessment attempt** per student; Admins and coordinators can reset it with a reason.
-- **Skills assessment before placement** (skills-based programs). Students who haven't submitted it can't be recommended or placed. A program set to Random draw (Assessments → Placement method) skips it: GIAS draws its students and gives each the nearest partner with an open slot. The method can't change while the program has active placements.
+- **Skills assessment before placement** (skills-based programs). Students who haven't submitted it can't be recommended or placed. A program set to Random draw (Assessments → Placement method) skips it: GIAS draws its students and gives each the nearest partner with an open slot. Changing it keeps existing placements; the new method applies to students placed from then on.
 - **Only countersigned hours count** toward required hours (default 486 per program).
 - **Final rating** = 70% partner average + 30% coordinator rating.
 - **Closing** happens automatically when a deployment is completed, signed hours meet the requirement, no report awaits a signature, and the final evaluation is reviewed. The partner then loses access; Admins, the coordinator and the student keep it.
