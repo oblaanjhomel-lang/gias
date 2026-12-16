@@ -20,6 +20,7 @@ class PartnerMatchingSummaryResource extends JsonResource
                 'code' => $this->resource['program']['code'],
                 'name' => $this->resource['program']['name'],
             ],
+            'placement_method' => $this->resource['placement_method'],
             'assessed_unplaced' => (int) $this->resource['assessed_unplaced'],
             'good_fit' => (int) $this->resource['good_fit'],
         ];

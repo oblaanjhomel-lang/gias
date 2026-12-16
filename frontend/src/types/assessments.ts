@@ -2,7 +2,8 @@
 
 export type AssessmentStatus = 'draft' | 'published' | 'archived'
 export type AttemptStatus = 'in_progress' | 'submitted' | 'voided'
-export type ProgressStatus = 'none' | 'in_progress' | 'submitted'
+/** not_required: the program places by random draw (no skills test). */
+export type ProgressStatus = 'none' | 'in_progress' | 'submitted' | 'not_required'
 
 export const LEVEL_LABELS: Record<number, string> = {
   0: 'None',
@@ -159,6 +160,8 @@ export interface AssessmentBrief {
 }
 
 export interface StudentAssessmentOverview {
+  /** false when the program places by random draw: there is no skills test to take. */
+  required: boolean
   available: boolean
   assessment: AssessmentBrief | null
   attempt: AttemptBrief | null

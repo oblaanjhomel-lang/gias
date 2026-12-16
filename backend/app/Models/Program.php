@@ -2,16 +2,18 @@
 
 namespace App\Models;
 
+use App\Enums\PlacementMethod;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['code', 'name', 'required_ojt_hours'])]
+#[Fillable(['code', 'name', 'required_ojt_hours', 'placement_method'])]
 class Program extends Model
 {
     /** Matches the column default, so new models have it before a refresh. */
     protected $attributes = [
         'required_ojt_hours' => 486,
+        'placement_method' => 'skills',
     ];
 
     /**
@@ -19,7 +21,7 @@ class Program extends Model
      */
     protected function casts(): array
     {
-        return ['required_ojt_hours' => 'integer'];
+        return ['required_ojt_hours' => 'integer', 'placement_method' => PlacementMethod::class];
     }
 
     /**

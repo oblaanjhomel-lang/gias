@@ -11,6 +11,23 @@ export interface Program {
   name: string
   /** Hours that must be countersigned to complete OJT (Module 6). */
   required_ojt_hours?: number
+  placement_method?: PlacementMethod
+}
+
+/**
+ * How a program places its students: skills (skills test + recommendations) or random_draw (no
+ * skills test; GIAS draws students in random order, each gets the nearest partner with a slot).
+ */
+export type PlacementMethod = 'skills' | 'random_draw'
+
+/** GET/PUT /api/placement-method */
+export interface PlacementMethodState {
+  program_id: number
+  program_code: string
+  placement_method: PlacementMethod
+  /** Active placements in the program; while any, the method can't change. */
+  active_placements: number
+  locked: boolean
 }
 
 export interface User {

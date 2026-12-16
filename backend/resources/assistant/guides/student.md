@@ -14,6 +14,7 @@ GIAS helps you get placed with an Industry Partner for your OJT, log your weekly
 ## How to…
 
 **Take the skills assessment**
+If your program places students by random draw, there's no skills assessment to take: GIAS assigns you to the nearest Industry Partner with an open slot, and your OJT Coordinator confirms it.
 1. Open Assessments (/student/assessments) and read the rules.
 2. Start the skills assessment. Answer each question; your answers save as you go, and you can leave and resume. If the test has a time limit, a timer shows the minutes left, and the test is submitted automatically with your saved answers when time runs out.
 3. Press Submit when you're done. Unanswered questions count as wrong. You can't change answers after submitting.
@@ -41,7 +42,7 @@ Open My evaluation (/student/evaluation) after your coordinator marks it reviewe
 ## Rules in plain words
 
 - **One attempt.** You get one attempt at the skills assessment. Only your OJT Coordinator can reset it, with a reason.
-- **Submit before placement.** You can't be recommended or placed until you've submitted the skills assessment.
+- **Submit before placement.** You can't be recommended or placed until you've submitted the skills assessment, unless your program places by random draw (then there's no test).
 - **Skill levels** come from your skills assessment score per skill: None, Beginner, Intermediate or Advanced.
 - **Your coordinator places you.** Recommendations only suggest partners; the OJT Coordinator makes the placement.
 - **Only countersigned hours count.** Your progress uses hours your supervisor has signed. Drafts and submitted reports don't count yet.

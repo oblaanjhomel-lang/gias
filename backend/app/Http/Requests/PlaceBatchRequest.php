@@ -24,7 +24,7 @@ class PlaceBatchRequest extends FormRequest
             'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.student_id' => ['required', 'integer', 'distinct', Rule::exists('users', 'id')->where('role', 'student')],
             'items.*.partner_id' => ['required', 'integer', Rule::exists('users', 'id')->where('role', 'partner')],
-            'items.*.algorithm' => ['nullable', Rule::in(['cos', 'wsm', 'fuzzy', 'manual'])],
+            'items.*.algorithm' => ['nullable', Rule::in(['cos', 'wsm', 'fuzzy', 'random', 'manual'])],
             'items.*.start_date' => ['required', 'date'],
         ];
     }

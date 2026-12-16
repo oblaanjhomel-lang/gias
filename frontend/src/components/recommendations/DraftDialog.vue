@@ -2,7 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import { useRecommendationsStore } from '@/stores/recommendations'
-import { ALGORITHM_LABELS, type DraftPlan } from '@/types/recommendations'
+import { ALGORITHM_LABELS, RANDOM, type Algorithm, type DraftPlan } from '@/types/recommendations'
 
 /** Preview of the greedy draft. Nothing is saved until "Place selected". Mount with v-if. */
 const props = defineProps<{ plan: DraftPlan }>()
@@ -17,6 +17,14 @@ const startDate = ref(new Date().toISOString().slice(0, 10))
 const error = ref<string | null>(null)
 
 const count = computed(() => selected.value.size)
+const isRandom = computed(() => props.plan.algorithm === RANDOM)
+
+/** Another lottery; the new plan remounts this dialog's selection. */
+async function drawAgain(): Promise<void> {
+  error.value = null
+  await store.openDraft(RANDOM)
+  selected.value = new Set((store.draft?.proposals ?? []).map((p) => p.student.id))
+}
 
 function toggle(studentId: number): void {
   const next = new Set(selected.value)
@@ -62,8 +70,13 @@ useDialog(dialog, {
           <h2 :id="`${uid}-title`" class="font-serif text-xl font-semibold text-ink">
             Draft placements
           </h2>
-          <p :id="`${uid}-desc`" class="mt-1 text-sm text-ink/75">
-            Using <strong>{{ ALGORITHM_LABELS[plan.algorithm] }}</strong
+          <p v-if="isRandom" :id="`${uid}-desc`" class="mt-1 text-sm text-ink/75">
+            <strong>Random draw.</strong> Students were drawn in random order, and each got the
+            nearest partner (to their home) that accepts their program and still has an open slot.
+            Untick any you don’t want, or draw again.
+          </p>
+          <p v-else :id="`${uid}-desc`" class="mt-1 text-sm text-ink/75">
+            Using <strong>{{ ALGORITHM_LABELS[plan.algorithm as Algorithm] }}</strong
             >. Highest scores are assigned first without going over any partner’s slots. Untick any
             you don’t want.
           </p>
@@ -91,7 +104,7 @@ useDialog(dialog, {
                   <span class="sr-only">Include</span>
                 </th>
                 <th scope="col" class="py-2 pr-3 font-medium">Student → partner</th>
-                <th scope="col" class="py-2 font-medium">Score</th>
+                <th scope="col" class="py-2 font-medium">{{ isRandom ? 'Distance' : 'Score' }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-ink/10">
@@ -113,7 +126,13 @@ useDialog(dialog, {
                     <span class="text-xs text-ink/70">· {{ p.partner.city }}</span>
                   </label>
                 </td>
-                <td class="py-2 font-mono text-xs text-ink">{{ p.score.toFixed(2) }}</td>
+                <td class="py-2 font-mono text-xs text-ink">
+                  <template v-if="p.score !== null">{{ p.score.toFixed(2) }}</template>
+                  <template v-else-if="p.distance_km != null"
+                    >{{ p.distance_km.toFixed(1) }} km</template
+                  >
+                  <template v-else>—</template>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -126,7 +145,11 @@ useDialog(dialog, {
               {{ plan.unassigned.map((s) => s.name).join(', ') }}
             </p>
             <p class="mt-1 text-xs text-ink/70">
-              No partner with open slots left, or no usable match.
+              {{
+                isRandom
+                  ? 'No partner accepting their program has an open slot left.'
+                  : 'No partner with open slots left, or no usable match.'
+              }}
             </p>
           </div>
 
@@ -163,6 +186,15 @@ useDialog(dialog, {
             @click="emit('close')"
           >
             Cancel
+          </button>
+          <button
+            v-if="isRandom"
+            type="button"
+            :disabled="store.working || store.loadingDraft"
+            class="h-11 rounded-md border border-brand px-4 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
+            @click="drawAgain"
+          >
+            {{ store.loadingDraft ? 'Drawing…' : 'Draw again' }}
           </button>
           <button
             type="button"

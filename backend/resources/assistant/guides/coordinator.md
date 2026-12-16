@@ -25,6 +25,9 @@ You manage the students of your own program: approve their accounts, run their a
 3. Use "Check & publish": it lists every rule that still fails.
 4. Publish when everything passes. Once a student starts it, a version is locked; use "Create new version" to change it. Publishing a new version archives the old one.
 
+**Choose how your program places students**
+Assessments → Placement method: Skills-based (students take the skills assessment and GIAS recommends partners by skill match) or Random draw (no skills assessment; GIAS draws the students in random order and gives each the nearest partner with an open slot). You can only change it while your program has no active placements, so it's set once per term.
+
 **Reset a student's attempt**
 Assessments → Results → open the student's attempt → Reset, with a reason (10–500 characters). The student can then take it again.
 
@@ -32,6 +35,7 @@ Assessments → Results → open the student's attempt → Reset, with a reason 
 1. Open Recommendations and pick a student who has submitted the skills assessment.
 2. Compare the three algorithms (Cosine similarity, Weighted Sum Model, Fuzzy logic) and their explanations.
 3. Choose a partner and Place. You can also make a draft plan for all unplaced students; nothing is saved until you place.
+For a random-draw program: choose "Random draw for all", review the proposed partners (with distances), use "Draw again" if you want a new draw, untick any you don't want, then "Place selected". You can also place one student by hand; their partners are listed nearest first.
 4. To undo a placement, withdraw it from Intern monitoring.
 
 **Monitor hours and complete a deployment**
@@ -53,7 +57,7 @@ You'll be warned if reviewing a final evaluation closes the deployment.
 
 - **Own program only.** You can't see or act on other programs' students.
 - **One assessment attempt.** Each student gets one attempt; only you (or an Admin) can reset it, with a reason.
-- **Skills assessment before placement.** Students who haven't submitted it can't be recommended or placed.
+- **Skills assessment before placement** (skills-based programs). Students who haven't submitted it can't be recommended or placed. Random-draw programs don't use the skills assessment.
 - **Recommendations advise; you decide.** Placing is always your action.
 - **Only countersigned hours count** toward the required hours (default 486, set per program by the Admin).
 - **Overdue** means no submitted or signed report for more than 14 days.

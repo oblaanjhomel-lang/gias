@@ -20,6 +20,11 @@ class SendAssessmentAvailableNotifications
     {
         $assessment = $event->assessment;
 
+        // Random-draw programs keep their test for switching back, but their students don't take it.
+        if (! $assessment->program->placement_method->usesSkillsTest()) {
+            return;
+        }
+
         $students = User::query()
             ->where('role', UserRole::Student)
             ->where('status', UserStatus::Active)

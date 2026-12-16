@@ -27,6 +27,7 @@ use App\Http\Controllers\PartnerProfileController;
 use App\Http\Controllers\PartnerReportController;
 use App\Http\Controllers\PlacementController;
 use App\Http\Controllers\ProgramController;
+use App\Http\Controllers\ProgramPlacementMethodController;
 use App\Http\Controllers\ProgramSkillController;
 use App\Http\Controllers\RecommendationController;
 use App\Http\Controllers\RecommendationExportController;
@@ -142,6 +143,9 @@ Route::middleware('auth:sanctum')->group(function () {
 // Coordinator: own program only (ProgramAccessService → 403); admin: any, with program_id.
 Route::middleware(['auth:sanctum', 'role:admin,coordinator'])->group(function () {
     Route::get('/program-skills', [ProgramSkillController::class, 'index']);
+    // Placement method: skills test + recommendations, or random draw (no skills test).
+    Route::get('/placement-method', [ProgramPlacementMethodController::class, 'show']);
+    Route::put('/placement-method', [ProgramPlacementMethodController::class, 'update']);
     Route::post('/program-skills', [ProgramSkillController::class, 'store']);
     Route::put('/program-skills/{skill}', [ProgramSkillController::class, 'update'])->whereNumber('skill');
     Route::delete('/program-skills/{skill}', [ProgramSkillController::class, 'destroy'])->whereNumber('skill');

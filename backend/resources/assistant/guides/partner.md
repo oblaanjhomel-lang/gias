@@ -6,7 +6,7 @@ GIAS connects your company with DNSC students for OJT. OJT Coordinators place in
 
 - **Dashboard** (/partner): your interns, reports to sign, open evaluations, and your hosting history (counts per term and program).
 - **Our site on map** (/partner/map): check your location pin and move it if it's wrong.
-- **Programs & skills** (/partner/skills): the programs you accept interns from, the skills you need per program, your open slots, and how many assessed students fit your needs.
+- **Programs & skills** (/partner/skills): the programs you accept interns from, the skills you need per program, your open slots, and how many assessed students fit your needs. Some programs place by random draw instead: GIAS assigns their students to the nearest partner with an open slot, so your skill needs don't affect them.
 - **Our interns** (/partner/interns): your interns' progress and their weekly reports to countersign or return.
 - **Evaluate interns** (/partner/evaluations): midterm and final evaluations.
 - **Notifications** (/notifications).

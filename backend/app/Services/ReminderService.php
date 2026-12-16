@@ -7,6 +7,7 @@ use App\Enums\AttemptStatus;
 use App\Enums\DeploymentStatus;
 use App\Enums\EvaluationStatus;
 use App\Enums\EvaluationType;
+use App\Enums\PlacementMethod;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Assessment;
@@ -63,12 +64,16 @@ class ReminderService
 
     /**
      * Once per ISO week: active students whose program has a published skills assessment they
-     * haven't submitted (an in-progress attempt still counts as not submitted).
+     * haven't submitted (an in-progress attempt still counts as not submitted). Random-draw programs
+     * are skipped: their students don't take the test, even if it stays published.
      */
     private function assessmentReminders(CarbonImmutable $now): int
     {
         $sent = 0;
-        $published = Assessment::query()->where('status', AssessmentStatus::Published)->get(['program_id']);
+        $published = Assessment::query()
+            ->where('status', AssessmentStatus::Published)
+            ->whereHas('program', fn ($q) => $q->where('placement_method', PlacementMethod::Skills))
+            ->get(['program_id']);
 
         foreach ($published as $assessment) {
             $students = User::query()

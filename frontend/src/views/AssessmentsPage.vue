@@ -2,11 +2,13 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import * as programsApi from '@/api/programs'
 import AssessmentBuilder from '@/components/assessments/AssessmentBuilder.vue'
+import PlacementMethodCard from '@/components/assessments/PlacementMethodCard.vue'
 import ProgramSkillsTab from '@/components/assessments/ProgramSkillsTab.vue'
 import ResultsTab from '@/components/assessments/ResultsTab.vue'
 import { useAssessmentsStore } from '@/stores/assessments'
 import { useAuthStore } from '@/stores/auth'
 import type { Program } from '@/types/accounts'
+import type { PlacementMethod } from '@/types/auth'
 
 /**
  * /coordinator/assessments and /admin/assessments (Module 5R): the program's skills test,
@@ -28,6 +30,7 @@ const programs = ref<Program[]>([])
 const programChoice = ref('')
 const tab = ref<Tab>('skills')
 const ready = computed(() => !isAdmin.value || store.programId !== null)
+const placementMethod = ref<PlacementMethod | null>(null)
 
 async function loadAll(): Promise<void> {
   store.reset()
@@ -67,7 +70,7 @@ function onTabKey(event: KeyboardEvent, index: number): void {
         <h1 class="font-serif text-[26px] leading-tight font-semibold text-ink">Assessments</h1>
         <p class="mt-1 max-w-2xl text-sm text-ink/70">
           Students’ skill levels come only from the skills test, and a student must submit it before
-          they can be recommended or placed.
+          they can be recommended or placed, unless the program places by random draw.
         </p>
       </div>
       <div v-if="isAdmin" class="w-72">
@@ -105,6 +108,14 @@ function onTabKey(event: KeyboardEvent, index: number): void {
     <p v-if="!ready" class="text-sm text-ink/70">Choose a program to manage its assessments.</p>
 
     <template v-else>
+      <PlacementMethodCard :program-id="store.programId" @loaded="placementMethod = $event" />
+      <p
+        v-if="placementMethod === 'random_draw'"
+        class="rounded-md border-l-[3px] border-accent bg-accent/10 px-4 py-3 text-sm text-ink"
+      >
+        This program places by random draw, so its students don’t take the skills test. The skills
+        and test below are kept in case you switch back to skills-based placement.
+      </p>
       <div
         role="tablist"
         aria-label="Assessments"

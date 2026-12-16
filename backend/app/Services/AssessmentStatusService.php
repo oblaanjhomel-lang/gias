@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AssessmentStatus;
 use App\Enums\AttemptStatus;
+use App\Enums\PlacementMethod;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Assessment;
@@ -14,10 +15,14 @@ use App\Models\User;
 
 /**
  * Where students stand on their program's skills assessment (Module 5R). "Ready" = SUBMITTED,
- * which a student needs before they can be recommended or placed.
+ * which a student needs before they can be recommended or placed. A student whose program
+ * places by random draw needs no skills test: not_required, always ready.
  */
 class AssessmentStatusService
 {
+    /** The student's program places by random draw: no skills test. */
+    public const NOT_REQUIRED = 'not_required';
+
     public function __construct(private readonly ProgramAccessService $access) {}
 
     /**
@@ -34,7 +39,7 @@ class AssessmentStatusService
     }
 
     /**
-     * none | in_progress | submitted (a voided attempt doesn't count).
+     * none | in_progress | submitted (a voided attempt doesn't count) | not_required (random draw).
      *
      * @param  list<int>  $studentIds
      * @return array<int, array{status: string, ready: bool}>
@@ -53,7 +58,20 @@ class AssessmentStatusService
                 });
         }
 
-        return array_map(fn (string $s) => ['status' => $s, 'ready' => $s === AttemptStatus::Submitted->value], $status);
+        if ($studentIds !== []) {
+            Student::query()
+                ->whereIn('id', $studentIds)
+                ->whereHas('user.program', fn ($q) => $q->where('placement_method', PlacementMethod::RandomDraw))
+                ->pluck('id')
+                ->each(function (int $id) use (&$status) {
+                    $status[$id] = self::NOT_REQUIRED;
+                });
+        }
+
+        return array_map(fn (string $s) => [
+            'status' => $s,
+            'ready' => $s === AttemptStatus::Submitted->value || $s === self::NOT_REQUIRED,
+        ], $status);
     }
 
     /**

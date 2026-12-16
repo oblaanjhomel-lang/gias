@@ -7,7 +7,12 @@ import RankingTable from '@/components/recommendations/RankingTable.vue'
 import StudentQueue from '@/components/recommendations/StudentQueue.vue'
 import WhyScoreCard from '@/components/recommendations/WhyScoreCard.vue'
 import { useRecommendationsStore } from '@/stores/recommendations'
-import { ALGORITHM_LABELS, ALGORITHMS, type RecommendationView } from '@/types/recommendations'
+import {
+  ALGORITHM_LABELS,
+  ALGORITHMS,
+  type DraftAlgorithm,
+  type RecommendationView,
+} from '@/types/recommendations'
 import { LEVEL_LABELS } from '@/types/skills'
 
 /** /coordinator/recommendations and /admin/recommendations. Advisory: placing is always explicit. */
@@ -34,8 +39,8 @@ async function confirmPlace(startDate: string): Promise<void> {
   placing.value = null
 }
 
-async function openDraft(): Promise<void> {
-  await store.openDraft()
+async function openDraft(algorithm?: DraftAlgorithm): Promise<void> {
+  await store.openDraft(algorithm)
 }
 </script>
 
@@ -51,7 +56,8 @@ async function openDraft(): Promise<void> {
           Ranks the Industry Partners that accept the student’s program by comparing the student’s
           assessed skills with the skills each partner needs. This is advisory: you make the final
           placement. Partners with no open slots are left out, and students who haven’t completed
-          the skills assessment can’t be ranked or placed.
+          the skills assessment can’t be ranked or placed. Programs that place by random draw skip
+          the skills test: their partners are listed nearest first.
         </p>
       </div>
       <div
@@ -138,8 +144,12 @@ async function openDraft(): Promise<void> {
               {{ student.program?.code ?? 'No program' }} · Home: {{ student.city }}
               <template v-if="!student.has_home_location"> (not located)</template>
             </p>
+            <p v-if="store.selectedIsRandomDraw" class="mt-3 text-sm text-ink/75">
+              {{ student.program?.code ?? 'This program' }} places by random draw: no skills test
+              and no skill scores. Partners are listed nearest to the student’s home first.
+            </p>
             <ul
-              v-if="student.skills.length"
+              v-else-if="student.skills.length"
               class="mt-3 flex flex-wrap gap-1.5"
               aria-label="Student skills"
             >
@@ -159,7 +169,10 @@ async function openDraft(): Promise<void> {
             </p>
           </section>
 
-          <CompareView v-if="store.view === 'compare'" :key="student.id" />
+          <CompareView
+            v-if="store.view === 'compare' && !store.selectedIsRandomDraw"
+            :key="student.id"
+          />
           <RankingTable
             v-else
             @place="(partnerId, company) => (placing = { partnerId, company })"
@@ -171,7 +184,7 @@ async function openDraft(): Promise<void> {
             {{ store.result.excluded.map((p) => p.company_name).join(', ') }}.
           </p>
 
-          <WhyScoreCard />
+          <WhyScoreCard v-if="!store.selectedIsRandomDraw" />
         </template>
       </div>
     </div>

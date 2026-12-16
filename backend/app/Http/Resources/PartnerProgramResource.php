@@ -19,6 +19,7 @@ class PartnerProgramResource extends JsonResource
             'id' => $this->resource['id'],
             'code' => $this->resource['code'],
             'name' => $this->resource['name'],
+            'placement_method' => $this->resource['placement_method'],
         ];
     }
 }

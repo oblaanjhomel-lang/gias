@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DeploymentStatus;
+use App\Enums\PlacementMethod;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Exceptions\AssessmentIncompleteException;
@@ -29,6 +30,9 @@ use Illuminate\Support\Facades\DB;
 class RecommendationService
 {
     public const ALGORITHMS = ['cos', 'wsm', 'fuzzy'];
+
+    /** The draft "algorithm" (and algorithm_used) of a random-draw program. */
+    public const RANDOM = 'random';
 
     public function __construct(
         private readonly CosineSimilarityService $cosine,
@@ -229,8 +233,13 @@ class RecommendationService
      */
     public function draft(User $viewer, string $algorithm): array
     {
+        if ($algorithm === self::RANDOM) {
+            return $this->randomDraw($viewer);
+        }
+
         $all = $this->studentsInScope($viewer)
             ->whereDoesntHave('activeDeployment')
+            ->whereHas('user.program', fn (Builder $q) => $q->where('placement_method', PlacementMethod::Skills))
             ->with('user.program')
             ->get();
         $status = $this->assessmentStatus->forStudents($all->modelKeys());
@@ -311,7 +320,71 @@ class RecommendationService
     }
 
     /**
-     * Student view: the top 3 partners with open slots by WSM. No breakdowns.
+     * The lottery for random-draw programs in scope. NOTHING is saved. The unplaced students are
+     * put in a random order (drawing names from a hat); in that order each gets the nearest
+     * partner to their home that accepts their program and still has an open slot. Without a
+     * known distance (no home location, or no partner pin), a random partner with an open slot.
+     *
+     * @return array{algorithm: string, proposals: list<array<string, mixed>>, unassigned: list<array<string, mixed>>, not_assessed: list<array<string, mixed>>}
+     */
+    private function randomDraw(User $viewer): array
+    {
+        $students = $this->studentsInScope($viewer)
+            ->whereDoesntHave('activeDeployment')
+            ->whereHas('user.program', fn (Builder $q) => $q->where('placement_method', PlacementMethod::RandomDraw))
+            ->with('user.program')
+            ->get()
+            ->shuffle()
+            ->values();
+
+        $partners = $this->partnerPool()->filter(fn (IndustryPartner $p) => $p->open > 0)->values();
+        $accepts = $this->acceptedPrograms($partners->modelKeys());
+        $distances = $this->distances($students->modelKeys(), $partners->modelKeys());
+        $capacity = $partners->mapWithKeys(fn (IndustryPartner $p) => [$p->id => $p->open])->all();
+
+        $proposals = [];
+        $unassigned = [];
+        foreach ($students as $student) {
+            $programId = (int) $student->user->program_id;
+            $open = $partners->filter(fn (IndustryPartner $p) => $capacity[$p->id] > 0
+                && in_array($programId, $accepts[$p->id] ?? [], true));
+
+            if ($open->isEmpty()) {
+                $unassigned[] = $this->studentBrief($student);
+
+                continue;
+            }
+
+            $known = $open->filter(fn (IndustryPartner $p) => ($distances[$student->id][$p->id] ?? null) !== null);
+            $partner = $known->isNotEmpty()
+                ? $known->sortBy(fn (IndustryPartner $p) => [$distances[$student->id][$p->id], $p->company_name])->first()
+                : $open->random();
+            $km = $distances[$student->id][$partner->id] ?? null;
+            $capacity[$partner->id]--;
+
+            $proposals[] = [
+                'student' => $this->studentBrief($student),
+                'partner' => [
+                    'id' => $partner->user_id,
+                    'company_name' => $partner->company_name,
+                    'city' => $partner->city,
+                ],
+                'score' => null,
+                'distance_km' => $km === null ? null : round($km, 1),
+            ];
+        }
+
+        return [
+            'algorithm' => self::RANDOM,
+            'proposals' => $proposals,
+            'unassigned' => collect($unassigned)->sortBy('name')->values()->all(),
+            'not_assessed' => [],
+        ];
+    }
+
+    /**
+     * Student view: the top 3 partners with open slots by WSM. No breakdowns. None for a
+     * random-draw program (no skills to match).
      *
      * @return list<array<string, mixed>>
      */
@@ -319,6 +392,9 @@ class RecommendationService
     {
         $student = $this->studentProfile($studentUser);
         $programId = (int) $studentUser->program_id;
+        if ($studentUser->program?->placement_method === PlacementMethod::RandomDraw) {
+            return [];
+        }
         $partners = $this->partnerPool($programId)->filter(fn (IndustryPartner $p) => $p->open > 0)->values();
 
         $skills = $this->activeSkills($programId);
@@ -361,7 +437,7 @@ class RecommendationService
         $programs = Program::query()
             ->whereIn('id', $this->acceptedPrograms([$partner->id])[$partner->id] ?? [])
             ->orderBy('code')
-            ->get(['id', 'code', 'name']);
+            ->get(['id', 'code', 'name', 'placement_method']);
 
         $students = Student::query()
             ->whereHas('user', fn (Builder $q) => $q->where('role', UserRole::Student)->where('status', UserStatus::Active)
@@ -387,8 +463,9 @@ class RecommendationService
 
             return [
                 'program' => ['code' => $program->code, 'name' => $program->name],
+                'placement_method' => $program->placement_method->value,
                 'assessed_unplaced' => $inProgram->count(),
-                'good_fit' => $goodFit,
+                'good_fit' => $program->placement_method === PlacementMethod::RandomDraw ? 0 : $goodFit,
             ];
         })->values()->all();
     }
@@ -628,6 +705,7 @@ class RecommendationService
             'city' => $student->city,
             'province' => $student->province->value,
             'has_home_location' => $student->home_location !== null,
+            'placement_method' => $student->user->program?->placement_method->value,
             'skills' => $list,
             'placement' => $deployment ? [
                 'deployment_id' => $deployment->id,

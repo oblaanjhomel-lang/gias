@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DeploymentStatus;
+use App\Enums\PlacementMethod;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Events\PlacementWithdrawn;
@@ -19,7 +20,8 @@ use Illuminate\Validation\ValidationException;
  * The ONLY place a deployment is created: a Coordinator (own program) or Admin action.
  * Each placement records the partner's rank under each algorithm and a snapshot of the
  * recommendation at that moment, for evaluation. Module 5R: only a student who has submitted
- * the skills assessment can be placed (422 otherwise).
+ * the skills assessment can be placed (422 otherwise), unless their program places by random
+ * draw (no skills test; no algorithm ranks are recorded).
  */
 class PlacementService
 {
@@ -125,6 +127,29 @@ class PlacementService
         $student = $studentUser->student()->first();
         if ($student && ! $this->assessmentStatus->isReady($student)) {
             $this->fail('student_id', "{$studentUser->name} hasn't completed the skills assessment.");
+        }
+
+        $randomDraw = $studentUser->program?->placement_method === PlacementMethod::RandomDraw;
+        if ($algorithm === RecommendationService::RANDOM && ! $randomDraw) {
+            $this->fail('algorithm', "{$studentUser->name}'s program doesn't place by random draw.");
+        }
+        if ($randomDraw && in_array($algorithm, RecommendationService::ALGORITHMS, true)) {
+            $this->fail('algorithm', "{$studentUser->name}'s program places by random draw, not by skills recommendations.");
+        }
+        if ($randomDraw) {
+            // No recommender ranked anything: no ranks, so the algorithm comparison leaves it out.
+            return [
+                'studentUser' => $studentUser,
+                'partnerUser' => $partnerUser,
+                'algorithm' => $algorithm ?? 'manual',
+                'startDate' => $startDate,
+                'ranks' => array_fill_keys(RecommendationService::ALGORITHMS, null),
+                'snapshot' => [
+                    'generated_at' => now()->toIso8601String(),
+                    'placement_method' => PlacementMethod::RandomDraw->value,
+                    'algorithm_used' => $algorithm ?? 'manual',
+                ],
+            ];
         }
 
         $result = $this->recommendations->recommendFor($studentUser, $actor);

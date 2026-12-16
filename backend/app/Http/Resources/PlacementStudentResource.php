@@ -25,13 +25,14 @@ class PlacementStudentResource extends JsonResource
             'id' => $this->user_id,
             'name' => $this->user->name,
             'program' => $this->user->program?->code,
+            'placement_method' => $this->user->program?->placement_method->value,
             'city' => $this->city,
             'top_skills' => $this->skills->take(3)->map(fn (Skill $s) => [
                 'name' => $s->name,
                 'level' => (int) $s->pivot->level,
             ])->values()->all(),
             'skills_count' => $this->skills->count(),
-            // Module 5R: {status: none | in_progress | submitted, ready}
+            // Module 5R: {status: none | in_progress | submitted | not_required, ready}
             'assessment' => $this->assessment_status,
             'placement' => $deployment ? [
                 'deployment_id' => $deployment->id,

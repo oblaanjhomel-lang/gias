@@ -236,8 +236,8 @@ class CoordinatorTest extends TestCase
             ->getJson('/api/admin/coordinators')
             ->assertOk()
             ->assertJsonPath('meta.programs_without_active_coordinator', [
-                ['id' => $this->bsab->id, 'code' => 'BSAB', 'name' => 'BS Agribusiness', 'required_ojt_hours' => 486],
-                ['id' => $bsft->id, 'code' => 'BSFT', 'name' => 'BS Food Technology', 'required_ojt_hours' => 486],
+                ['id' => $this->bsab->id, 'code' => 'BSAB', 'name' => 'BS Agribusiness', 'required_ojt_hours' => 486, 'placement_method' => 'skills'],
+                ['id' => $bsft->id, 'code' => 'BSFT', 'name' => 'BS Food Technology', 'required_ojt_hours' => 486, 'placement_method' => 'skills'],
             ])
             ->assertJsonPath('meta.total', 2)
             ->assertJsonPath('meta.per_page', 15);

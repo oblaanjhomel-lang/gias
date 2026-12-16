@@ -112,6 +112,14 @@ export const ACCOUNTS = {
     password: 'password',
     home: '/coordinator',
   },
+  /** BTLED coordinator: the random-draw test. No other test uses BTLED. */
+  drawCoordinator: {
+    email: 'demo.coordinator.btled@dnsc.edu.ph',
+    password: 'password',
+    home: '/coordinator',
+  },
+  /** Jerome Santos (student40): BTLED intern at Kapalong, BTLED's only active placement. */
+  drawStudent: { email: 'student40@demo.gias.test', password: 'password', home: '/student' },
 } as const
 
 export type Account = keyof typeof ACCOUNTS

@@ -26,6 +26,9 @@ const rows = computed(() => {
   })
 })
 
+/** Random-draw programs have no skill scores: partners are listed nearest first. */
+const random = computed(() => store.selectedIsRandomDraw)
+
 const placement = computed(() => store.result?.student.placement ?? null)
 
 const th = 'px-3 py-2.5 font-medium'
@@ -35,24 +38,25 @@ const th = 'px-3 py-2.5 font-medium'
   <div class="overflow-x-auto rounded-[9px] border border-ink/10 bg-white">
     <table class="w-full text-left text-sm">
       <caption class="sr-only">
-        Industry Partners ranked by
         {{
-          SCORE_LABEL[store.algorithm]
+          random
+            ? 'Industry Partners with open slots, nearest first'
+            : `Industry Partners ranked by ${SCORE_LABEL[store.algorithm]}`
         }}
       </caption>
       <thead class="bg-canvas/60 font-mono text-[10.5px] tracking-[0.06em] text-ink/70 uppercase">
         <tr>
           <th scope="col" :class="th">Rank</th>
           <th scope="col" :class="th">Industry partner</th>
-          <th scope="col" :class="th">Skills matched</th>
+          <th v-if="!random" scope="col" :class="th">Skills matched</th>
           <th scope="col" :class="th">Slots</th>
-          <th scope="col" :class="th">{{ SCORE_LABEL[store.algorithm] }}</th>
+          <th v-if="!random" scope="col" :class="th">{{ SCORE_LABEL[store.algorithm] }}</th>
           <th scope="col" :class="[th, 'text-right']"><span class="sr-only">Action</span></th>
         </tr>
       </thead>
       <tbody class="divide-y divide-ink/10">
         <tr v-if="!rows.length">
-          <td colspan="6" class="px-3 py-8 text-center text-ink/70">
+          <td :colspan="random ? 4 : 6" class="px-3 py-8 text-center text-ink/70">
             No partners with open slots to rank.
           </td>
         </tr>
@@ -63,7 +67,9 @@ const th = 'px-3 py-2.5 font-medium'
         >
           <td class="px-3 py-3 font-mono text-sm font-medium text-ink">#{{ row.rank }}</td>
           <td class="px-3 py-3">
+            <span v-if="random" class="font-medium text-ink">{{ row.partner.company_name }}</span>
             <button
+              v-else
               type="button"
               class="text-left font-medium text-ink underline-offset-2 hover:text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               :aria-label="`Why ${row.partner.company_name} scored ${row.score.toFixed(2)}`"
@@ -80,11 +86,11 @@ const th = 'px-3 py-2.5 font-medium'
               }}
             </span>
           </td>
-          <td class="px-3 py-3 whitespace-nowrap text-ink">
+          <td v-if="!random" class="px-3 py-3 whitespace-nowrap text-ink">
             {{ row.partner.skills_matched }} of {{ row.partner.skills_needed }} needed
           </td>
           <td class="px-3 py-3 whitespace-nowrap text-ink">{{ row.partner.open }} left</td>
-          <td class="px-3 py-3">
+          <td v-if="!random" class="px-3 py-3">
             <span class="font-mono text-sm font-medium text-ink">{{ row.score.toFixed(2) }}</span>
             <span
               class="mt-1 block h-1.5 w-24 overflow-hidden rounded-full bg-ink/10"

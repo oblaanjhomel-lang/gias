@@ -19,6 +19,7 @@ const overview = computed(() => store.overview)
 const statusText = computed(() => {
   const o = overview.value
   if (!o) return ''
+  if (!o.required && !o.attempt) return 'Not needed'
   if (!o.available && !o.attempt) return 'Not available yet'
   if (!o.attempt) return 'Not started'
   if (o.attempt.status === 'in_progress') return 'In progress'
@@ -75,6 +76,16 @@ const primary =
         >Complete the skills assessment to be considered for placement.</strong
       >
       Your OJT Coordinator can only place you after you submit it.
+    </p>
+
+    <p
+      v-if="overview && !overview.required"
+      class="max-w-xl rounded-md border border-brand/30 bg-brand/5 px-4 py-3 text-sm text-ink"
+      data-testid="assessment-not-required"
+    >
+      <strong class="font-semibold">No skills test for you.</strong> Your program places students by
+      random draw: GIAS assigns you to the nearest Industry Partner with an open slot, and your OJT
+      Coordinator confirms it.
     </p>
 
     <p v-if="store.loading && !overview" class="text-sm text-ink/70">Loading…</p>
@@ -175,7 +186,10 @@ const primary =
                 : 'View results'
           }}
         </button>
-        <p v-else class="text-sm text-ink/70">Your OJT Coordinator hasn’t published it yet.</p>
+        <p v-else-if="overview.required" class="text-sm text-ink/70">
+          Your OJT Coordinator hasn’t published it yet.
+        </p>
+        <p v-else class="text-sm text-ink/70">Not needed for your program.</p>
       </div>
     </section>
   </div>

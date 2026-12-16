@@ -194,6 +194,7 @@ class RecommendationTest extends TestCase
             ->assertOk()
             ->assertExactJson(['data' => [[
                 'program' => ['code' => 'BSIT', 'name' => 'BS Information Technology'],
+                'placement_method' => 'skills',
                 'assessed_unplaced' => 2,
                 'good_fit' => 1, // default threshold 0.60
             ]]]);

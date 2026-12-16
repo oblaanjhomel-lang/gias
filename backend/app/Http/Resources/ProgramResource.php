@@ -21,6 +21,7 @@ class ProgramResource extends JsonResource
             'code' => $this->code,
             'name' => $this->name,
             'required_ojt_hours' => $this->required_ojt_hours,
+            'placement_method' => $this->placement_method->value,
         ];
     }
 }

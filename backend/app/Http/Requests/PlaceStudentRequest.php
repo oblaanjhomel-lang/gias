@@ -24,7 +24,7 @@ class PlaceStudentRequest extends FormRequest
         return [
             'student_id' => ['required', 'integer', Rule::exists('users', 'id')->where('role', 'student')],
             'partner_id' => ['required', 'integer', Rule::exists('users', 'id')->where('role', 'partner')],
-            'algorithm' => ['nullable', Rule::in(['cos', 'wsm', 'fuzzy', 'manual'])],
+            'algorithm' => ['nullable', Rule::in(['cos', 'wsm', 'fuzzy', 'random', 'manual'])],
             'start_date' => ['required', 'date'],
         ];
     }

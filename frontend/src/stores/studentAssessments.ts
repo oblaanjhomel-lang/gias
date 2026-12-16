@@ -21,7 +21,8 @@ export const useStudentAssessmentsStore = defineStore('studentAssessments', {
   }),
 
   getters: {
-    ready: (state): boolean => state.overview?.attempt?.status === 'submitted',
+    ready: (state): boolean =>
+      state.overview?.required === false || state.overview?.attempt?.status === 'submitted',
     answeredCount: (state): number => Object.keys(state.answers).length,
   },
 

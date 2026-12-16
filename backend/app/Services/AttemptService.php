@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AssessmentStatus;
 use App\Enums\AttemptStatus;
+use App\Enums\PlacementMethod;
 use App\Models\Assessment;
 use App\Models\AssessmentAnswer;
 use App\Models\AssessmentAttempt;
@@ -43,7 +44,9 @@ class AttemptService
         }
 
         return [
-            'available' => $published !== null,
+            // Random-draw programs place without a skills test.
+            'required' => $this->required($studentUser),
+            'available' => $published !== null && $this->required($studentUser),
             'assessment' => $published ? $this->assessmentBrief($published) : null,
             'attempt' => $attempt ? $this->attemptBrief($attempt) : null,
         ];
@@ -57,6 +60,9 @@ class AttemptService
     public function start(User $studentUser): array
     {
         $student = $this->student($studentUser);
+        if (! $this->required($studentUser)) {
+            abort(409, 'Your program places students by random draw, so there’s no skills test to take.');
+        }
         $assessment = $this->published($studentUser->program_id);
         if (! $assessment) {
             abort(404, 'Your program’s skills assessment is not available yet.');
@@ -432,5 +438,11 @@ class AttemptService
     private function student(User $studentUser): Student
     {
         return $studentUser->student()->firstOrFail();
+    }
+
+    /** Whether the student's program uses the skills test (not for a random-draw program). */
+    private function required(User $studentUser): bool
+    {
+        return $studentUser->program?->placement_method !== PlacementMethod::RandomDraw;
     }
 }
