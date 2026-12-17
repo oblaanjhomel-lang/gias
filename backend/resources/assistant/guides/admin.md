@@ -11,6 +11,7 @@ You oversee GIAS for all programs: accounts, partner approvals, settings, every 
 - **Recommendations** (/admin/recommendations): recommendations and placements for any program; export the algorithm data.
 - **Assessments** (/admin/assessments): any program's skills, assessments and results (choose the program first).
 - **Matching settings** (/admin/skills): the Weighted Sum Model weights and the fuzzy rules.
+- **School year** (/admin/school-year): the current school year, past years, and starting a new one.
 - **All deployments** (/admin/monitoring): every deployment, required hours per program, completion, closing and reopening.
 - **Evaluations** (/admin/evaluations): every evaluation, plus the CSV export.
 - **Analytics** (/admin/analytics): system-wide figures, downloadable reports, and assistant usage.
@@ -41,6 +42,12 @@ In All deployments, open the intern. If hours are short or the final evaluation 
 - Reopen a closed deployment with a reason (10–500 characters). The partner sees it again until it closes; other Admins are notified.
 - On a reopened deployment, Close now works when every closing condition holds, and signed reports can be unlocked for correction with a note.
 - Weekly hours come from each intern's Daily Time Record. In All deployments, open a deployment and choose the DTR tab to see a month (with late entries, and days the partner verified or flagged, marked) or download it as a PDF.
+
+**Start a new school year**
+1. Open School year (/admin/school-year). It shows the current school year (e.g. AY 2026–2027) and what starting the next one would do.
+2. Choose the new school year and press "Start AY …", then confirm. This can't be undone.
+3. Every student from earlier years is archived (set inactive: they can't sign in, and their placements, reports and evaluations stay on record for reports). Students still on an active placement stay until it is closed or withdrawn, then they're archived too. Pending registrations move into the new year.
+New registrations join the current school year, and coordinators only place the current year's students. The semester inside the year still follows the calendar (1st Semester Aug–Dec, 2nd Semester Jan–May, Midyear Jun–Jul).
 
 **Export data**
 Evaluations has a CSV export; Analytics has deployment, partner, program and algorithm reports; Recommendations exports placements and feedback.

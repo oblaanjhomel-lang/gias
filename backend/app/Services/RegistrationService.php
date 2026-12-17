@@ -25,6 +25,7 @@ class RegistrationService
     public function __construct(
         private readonly IGeocodingService $geocoder,
         private readonly RecipientService $recipients,
+        private readonly SchoolYearService $schoolYears,
     ) {}
 
     /**
@@ -51,6 +52,7 @@ class RegistrationService
                 'city' => $data['city'],
                 'province' => $data['province'],
                 'geocode_status' => GeocodeStatus::Pending,
+                'school_year_id' => $this->schoolYears->currentId(),
             ]);
 
             return $user;

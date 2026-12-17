@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'student_number', 'year_level', 'contact_number', 'address', 'city', 'province',
-    'home_location', 'geocode_status',
+    'home_location', 'geocode_status', 'school_year_id',
 ])]
 class Student extends Model
 {
@@ -47,6 +47,17 @@ class Student extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The school year the student is enrolled in (set at registration; null for records from
+     * before school years were set).
+     *
+     * @return BelongsTo<SchoolYear, $this>
+     */
+    public function schoolYear(): BelongsTo
+    {
+        return $this->belongsTo(SchoolYear::class);
     }
 
     /**

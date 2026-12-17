@@ -19,6 +19,7 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: 'Recommendations', to: '/admin/recommendations' },
     { label: 'Assessments', to: '/admin/assessments' },
     { label: 'Matching settings', to: '/admin/skills' },
+    { label: 'School year', to: '/admin/school-year' },
     { label: 'All deployments', to: '/admin/monitoring' },
     { label: 'Evaluations', to: '/admin/evaluations' },
     { label: 'Analytics', to: '/admin/analytics' },

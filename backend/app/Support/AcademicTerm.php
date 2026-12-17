@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\SchoolYear;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use InvalidArgumentException;
@@ -36,9 +37,16 @@ final readonly class AcademicTerm
         throw new InvalidArgumentException("No academic term covers {$date->toDateString()}.");
     }
 
+    /**
+     * The school year the admin set as current (SchoolYear), with the semester today's date
+     * falls in. Before any school year is set, both come from today's date.
+     */
     public static function current(): self
     {
-        return self::forDate(CarbonImmutable::now(config('gias.local_timezone')));
+        $byDate = self::forDate(CarbonImmutable::now(config('gias.local_timezone')));
+        $ayStart = SchoolYear::currentAyStart();
+
+        return $ayStart === null ? $byDate : self::make($ayStart, $byDate->number);
     }
 
     public static function fromKey(string $key): self

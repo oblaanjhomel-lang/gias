@@ -38,6 +38,12 @@ export const useAnalyticsStore = defineStore('analytics', {
       return termsPromise
     },
 
+    /** Loads the terms again (after the admin starts a new school year). */
+    reloadTerms(): Promise<void> {
+      termsPromise = null
+      return this.loadTerms()
+    },
+
     async fetch(): Promise<void> {
       const request = ++latestRequest
       this.loading = true

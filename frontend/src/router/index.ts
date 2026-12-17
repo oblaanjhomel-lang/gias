@@ -141,6 +141,12 @@ const router = createRouter({
           meta: { roles: ['admin'], title: 'Matching settings' },
         },
         {
+          path: 'admin/school-year',
+          name: 'admin-school-year',
+          component: () => import('@/views/SchoolYearPage.vue'),
+          meta: { roles: ['admin'], title: 'School year' },
+        },
+        {
           path: 'partner/skills',
           name: 'partner-skills',
           component: () => import('@/views/PartnerSkillsPage.vue'),

@@ -34,6 +34,7 @@ use App\Http\Controllers\RecommendationExportController;
 use App\Http\Controllers\RecommendationSettingsController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SchoolYearController;
 use App\Http\Controllers\StudentAssessmentController;
 use App\Http\Controllers\StudentDeploymentController;
 use App\Http\Controllers\StudentDtrController;
@@ -288,6 +289,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
 // Admin
 Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(function () {
+    // School years: the current one, past ones, and starting a new one (archives the previous year's students).
+    Route::get('/school-years', [SchoolYearController::class, 'index']);
+    Route::post('/school-years', [SchoolYearController::class, 'store']);
+
     // Temporary: only proves the role middleware works. Remove once real admin routes exist.
     Route::get('/ping', fn () => response()->json(['ok' => true]));
 

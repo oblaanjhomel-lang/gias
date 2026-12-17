@@ -10,6 +10,7 @@ use App\Exceptions\AssessmentIncompleteException;
 use App\Models\IndustryPartner;
 use App\Models\PlacementPreference;
 use App\Models\Program;
+use App\Models\SchoolYear;
 use App\Models\Skill;
 use App\Models\Student;
 use App\Models\User;
@@ -748,12 +749,18 @@ class RecommendationService
      */
     private function studentsInScope(User $viewer): Builder
     {
-        return Student::query()->whereHas('user', fn (Builder $q) => $q
-            ->where('role', UserRole::Student)
-            ->where('status', UserStatus::Active)
-            ->when($viewer->role !== UserRole::Admin, fn (Builder $q) => $viewer->program_id !== null
-                ? $q->where('program_id', $viewer->program_id)
-                : $q->whereRaw('false')));
+        // Once the admin has set a school year, only its students are placed (students kept
+        // from an earlier year for an active placement are monitored, not placed again).
+        $schoolYearId = SchoolYear::query()->where('is_current', true)->value('id');
+
+        return Student::query()
+            ->when($schoolYearId !== null, fn (Builder $q) => $q->where('school_year_id', $schoolYearId))
+            ->whereHas('user', fn (Builder $q) => $q
+                ->where('role', UserRole::Student)
+                ->where('status', UserStatus::Active)
+                ->when($viewer->role !== UserRole::Admin, fn (Builder $q) => $viewer->program_id !== null
+                    ? $q->where('program_id', $viewer->program_id)
+                    : $q->whereRaw('false')));
     }
 
     private function studentProfile(User $studentUser): Student

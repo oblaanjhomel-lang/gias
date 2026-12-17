@@ -21,6 +21,7 @@ use App\Models\Evaluation;
 use App\Models\IndustryPartner;
 use App\Models\Program;
 use App\Models\RecommendationFeedback;
+use App\Models\SchoolYear;
 use App\Models\Skill;
 use App\Models\Student;
 use App\Models\User;
@@ -141,7 +142,8 @@ class DemoSeeder extends Seeder
             $programs = Program::query()->orderBy('code')->get();
             $coordinators = $this->coordinators($programs);
             $partners = $this->partners();
-            $students = $this->students($programs);
+            $schoolYear = $this->schoolYear();
+            $students = $this->students($programs, $schoolYear);
             $deployments = $this->deployments($students, $partners, $coordinators);
             $tests = $this->programTests($programs, $coordinators);
             mt_srand(20261124); // tests are only built on the first run: re-seed so later data stays the same
@@ -424,7 +426,24 @@ class DemoSeeder extends Seeder
     /**
      * @return list<Student>
      */
-    private function students(Collection $programs): array
+    /**
+     * The demo's school year (the AY of START_DATE). It becomes current unless the admin has
+     * already started another one.
+     */
+    private function schoolYear(): SchoolYear
+    {
+        $year = SchoolYear::query()->firstOrCreate(
+            ['ay_start' => AcademicTerm::forDate(self::START_DATE)->ayStart],
+            ['started_at' => now()],
+        );
+        if (! SchoolYear::query()->where('is_current', true)->exists()) {
+            $year->update(['is_current' => true]);
+        }
+
+        return $year;
+    }
+
+    private function students(Collection $programs, SchoolYear $schoolYear): array
     {
         $students = [];
         $programList = $programs->values();
@@ -453,6 +472,7 @@ class DemoSeeder extends Seeder
                 'province' => $province,
                 'home_location' => $hasHome ? Point::makeGeodetic($lat + $jitterLat, $lng + $jitterLng) : null,
                 'geocode_status' => $hasHome ? GeocodeStatus::Located : GeocodeStatus::Failed,
+                'school_year_id' => $schoolYear->id,
             ]);
         }
 
