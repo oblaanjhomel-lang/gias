@@ -39,7 +39,8 @@ class AssessmentStatusService
     }
 
     /**
-     * none | in_progress | submitted (a voided attempt doesn't count) | not_required (random draw).
+     * none | in_progress | submitted (a voided attempt doesn't count) | not_required (random draw or student
+     * preference: no skills test).
      *
      * @param  list<int>  $studentIds
      * @return array<int, array{status: string, ready: bool}>
@@ -61,7 +62,7 @@ class AssessmentStatusService
         if ($studentIds !== []) {
             Student::query()
                 ->whereIn('id', $studentIds)
-                ->whereHas('user.program', fn ($q) => $q->where('placement_method', PlacementMethod::RandomDraw))
+                ->whereHas('user.program', fn ($q) => $q->where('placement_method', '<>', PlacementMethod::Skills))
                 ->pluck('id')
                 ->each(function (int $id) use (&$status) {
                     $status[$id] = self::NOT_REQUIRED;

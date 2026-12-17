@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\PlacementMethod;
+use App\Models\PlacementPreference;
 use App\Models\Skill;
 use App\Models\Student;
 use Illuminate\Http\Request;
@@ -32,6 +34,10 @@ class PlacementStudentResource extends JsonResource
                 'level' => (int) $s->pivot->level,
             ])->values()->all(),
             'skills_count' => $this->skills->count(),
+            // Student-preference programs: the student's choices, first choice first (company names).
+            'preferences' => $this->user->program?->placement_method === PlacementMethod::StudentPreference
+                ? $this->placementPreferences->map(fn (PlacementPreference $p) => $p->industryPartner->company_name)->values()->all()
+                : [],
             // Module 5R: {status: none | in_progress | submitted | not_required, ready}
             'assessment' => $this->assessment_status,
             'placement' => $deployment ? [

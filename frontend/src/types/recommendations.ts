@@ -32,6 +32,8 @@ export interface PlacementStudent {
   city: string
   top_skills: { name: string; level: Level }[]
   skills_count: number
+  /** Student-preference programs: the student's choices (company names), first choice first. */
+  preferences: string[]
   placement: PlacementInfo | null
   /** Module 5R: only "ready" students (both tests submitted) can be ranked or placed. */
   assessment: AssessmentReadiness
@@ -120,6 +122,8 @@ export interface RecommendationResult {
     province: string
     has_home_location: boolean
     placement_method: PlacementMethod | null
+    /** Student-preference programs: the student's ranked choices; empty otherwise. */
+    preferences: { choice: number; partner_id: number; company_name: string }[]
     skills: { skill_id: number; name: string; level: Level }[]
     placement: PlacementInfo | null
   }
@@ -134,16 +138,21 @@ export interface RecommendationResult {
 export interface DraftProposal {
   student: { id: number; name: string; program: string | null }
   partner: { id: number; company_name: string; city: string }
-  /** null in a random draw. */
+  /** null in a random draw or a placement by preference. */
   score: number | null
+  /** Placement by preference: which of the student's choices they got (1 = first choice). */
+  choice?: number
   distance_km: number | null
 }
 
 /** The random draw for random-draw programs (a "draft algorithm", and the placements' algorithm_used). */
 export const RANDOM = 'random'
 
+/** Placing by the students' own choices (student-preference programs). */
+export const PREFERENCE = 'preference'
+
 /** What a draft can be made with. */
-export type DraftAlgorithm = Algorithm | typeof RANDOM
+export type DraftAlgorithm = Algorithm | typeof RANDOM | typeof PREFERENCE
 
 export interface DraftPlan {
   algorithm: DraftAlgorithm
@@ -156,6 +165,8 @@ export interface DraftPlan {
     program: string | null
     assessment: AssessmentReadiness
   }[]
+  /** Placement by preference: unplaced students who haven't chosen any partner yet. */
+  no_preferences?: { id: number; name: string; program: string | null }[]
 }
 
 export interface DeploymentRecord {
@@ -163,7 +174,7 @@ export interface DeploymentRecord {
   status: 'active' | 'completed' | 'closed' | 'withdrawn'
   student: { id: number; name: string }
   partner: { id: number; company_name: string }
-  algorithm_used: Algorithm | typeof RANDOM | 'manual' | null
+  algorithm_used: DraftAlgorithm | 'manual' | null
   rank_cos: number | null
   rank_wsm: number | null
   rank_fuzzy: number | null
@@ -174,7 +185,7 @@ export interface DeploymentRecord {
 export interface PlacementItem {
   student_id: number
   partner_id: number
-  algorithm: Algorithm | typeof RANDOM | 'manual' | null
+  algorithm: DraftAlgorithm | 'manual' | null
   start_date: string
 }
 

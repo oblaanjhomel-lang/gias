@@ -26,8 +26,16 @@ const rows = computed(() => {
   })
 })
 
-/** Random-draw programs have no skill scores: partners are listed nearest first. */
-const random = computed(() => store.selectedIsRandomDraw)
+/** Random-draw and student-preference programs have no skill scores: partners are listed nearest first. */
+const random = computed(() => store.selectedWithoutSkills)
+
+/** Student-preference programs: which of the student's choices a partner is (1 = first). */
+const choiceOf = computed(
+  () =>
+    new Map(
+      (store.result?.student.preferences ?? []).map((p) => [p.partner_id, p.choice] as const),
+    ),
+)
 
 const placement = computed(() => store.result?.student.placement ?? null)
 
@@ -68,6 +76,11 @@ const th = 'px-3 py-2.5 font-medium'
           <td class="px-3 py-3 font-mono text-sm font-medium text-ink">#{{ row.rank }}</td>
           <td class="px-3 py-3">
             <span v-if="random" class="font-medium text-ink">{{ row.partner.company_name }}</span>
+            <span
+              v-if="choiceOf.has(row.partner_id)"
+              class="ml-2 rounded-full bg-accent/20 px-2 py-0.5 font-mono text-[10.5px] font-medium text-accent-ink"
+              >Choice {{ choiceOf.get(row.partner_id) }}</span
+            >
             <button
               v-else
               type="button"

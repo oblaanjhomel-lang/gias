@@ -5,8 +5,8 @@ import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import type { PlacementMethod, PlacementMethodState } from '@/types/auth'
 
 /**
- * How the program places its students: skills-based (the skills test and recommendations) or a
- * random draw. Locked while the program has active placements. Emits the saved method.
+ * How the program places its students: skills-based (the skills test and recommendations), a
+ * random draw, or the students' own choices (student preference). Locked while the program has active placements. Emits the saved method.
  */
 const props = defineProps<{ programId: number | null }>()
 const emit = defineEmits<{ loaded: [method: PlacementMethod] }>()
@@ -31,6 +31,12 @@ const OPTIONS: { value: PlacementMethod; label: string; description: string }[] 
     description:
       'No skills test. GIAS draws the students in random order and gives each the nearest partner (to their home) with an open slot.',
   },
+  {
+    value: 'student_preference',
+    label: 'Student preference',
+    description:
+      'No skills test. Each student ranks up to 3 partners that accept the program. Placing by preference gives each student their highest choice with an open slot, serving those who chose first.',
+  },
 ]
 
 async function load(): Promise<void> {
@@ -53,9 +59,11 @@ async function save(): Promise<void> {
     state.value = await programsApi.updatePlacementMethod(choice.value, props.programId)
     emit('loaded', state.value.placement_method)
     notice.value =
-      state.value.placement_method === 'random_draw'
-        ? 'Saved. Students in this program no longer need the skills test.'
-        : 'Saved. Students in this program take the skills test again before placement.'
+      state.value.placement_method === 'skills'
+        ? 'Saved. Students in this program take the skills test again before placement.'
+        : state.value.placement_method === 'student_preference'
+          ? 'Saved. Students in this program no longer need the skills test, and can now choose their partners on their “My partner choices” page.'
+          : 'Saved. Students in this program no longer need the skills test.'
   } catch (e) {
     error.value = validationErrors(e)?.placement_method ?? errorMessage(e, 'Could not save.')
   } finally {

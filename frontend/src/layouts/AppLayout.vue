@@ -15,7 +15,12 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-const navItems = computed(() => (auth.role ? navByRole[auth.role] : []))
+const navItems = computed(() =>
+  (auth.role ? navByRole[auth.role] : []).filter(
+    (item) =>
+      !item.placementMethod || item.placementMethod === auth.user?.program?.placement_method,
+  ),
+)
 
 // Pending-approval badge (admin: partners + students; coordinator: their program's students).
 const approvals = useApprovalsStore()

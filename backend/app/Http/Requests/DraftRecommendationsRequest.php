@@ -18,7 +18,7 @@ class DraftRecommendationsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'algorithm' => ['required', Rule::in(['cos', 'wsm', 'fuzzy', 'random'])],
+            'algorithm' => ['required', Rule::in(['cos', 'wsm', 'fuzzy', 'random', 'preference'])],
         ];
     }
 }

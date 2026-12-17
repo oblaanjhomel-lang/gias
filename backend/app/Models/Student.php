@@ -77,6 +77,16 @@ class Student extends Model
     }
 
     /**
+     * Ranked partner choices (student-preference programs), first choice first.
+     *
+     * @return HasMany<PlacementPreference, $this>
+     */
+    public function placementPreferences(): HasMany
+    {
+        return $this->hasMany(PlacementPreference::class)->orderBy('choice');
+    }
+
+    /**
      * @return HasMany<AssessmentAttempt, $this>
      */
     public function assessmentAttempts(): HasMany

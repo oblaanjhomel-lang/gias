@@ -15,10 +15,12 @@ export interface Program {
 }
 
 /**
- * How a program places its students: skills (skills test + recommendations) or random_draw (no
- * skills test; GIAS draws students in random order, each gets the nearest partner with a slot).
+ * How a program places its students: skills (skills test + recommendations), random_draw (no
+ * skills test; GIAS draws students in random order, each gets the nearest partner with a slot)
+ * or student_preference (no skills test; each student ranks up to 3 partners, and the
+ * coordinator places by those choices).
  */
-export type PlacementMethod = 'skills' | 'random_draw'
+export type PlacementMethod = 'skills' | 'random_draw' | 'student_preference'
 
 /** GET/PUT /api/placement-method */
 export interface PlacementMethodState {

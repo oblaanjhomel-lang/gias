@@ -2,7 +2,13 @@
 import { computed, ref, useId } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import { useRecommendationsStore } from '@/stores/recommendations'
-import { ALGORITHM_LABELS, RANDOM, type Algorithm, type DraftPlan } from '@/types/recommendations'
+import {
+  ALGORITHM_LABELS,
+  PREFERENCE,
+  RANDOM,
+  type Algorithm,
+  type DraftPlan,
+} from '@/types/recommendations'
 
 /** Preview of the greedy draft. Nothing is saved until "Place selected". Mount with v-if. */
 const props = defineProps<{ plan: DraftPlan }>()
@@ -18,6 +24,8 @@ const error = ref<string | null>(null)
 
 const count = computed(() => selected.value.size)
 const isRandom = computed(() => props.plan.algorithm === RANDOM)
+const isPreference = computed(() => props.plan.algorithm === PREFERENCE)
+const ORDINALS = ['1st', '2nd', '3rd']
 
 /** Another lottery; the new plan remounts this dialog's selection. */
 async function drawAgain(): Promise<void> {
@@ -75,6 +83,10 @@ useDialog(dialog, {
             nearest partner (to their home) that accepts their program and still has an open slot.
             Untick any you don’t want, or draw again.
           </p>
+          <p v-else-if="isPreference" :id="`${uid}-desc`" class="mt-1 text-sm text-ink/75">
+            <strong>Student preference.</strong> Students who chose first are served first, and each
+            gets their highest choice that still has an open slot. Untick any you don’t want.
+          </p>
           <p v-else :id="`${uid}-desc`" class="mt-1 text-sm text-ink/75">
             Using <strong>{{ ALGORITHM_LABELS[plan.algorithm as Algorithm] }}</strong
             >. Highest scores are assigned first without going over any partner’s slots. Untick any
@@ -104,7 +116,9 @@ useDialog(dialog, {
                   <span class="sr-only">Include</span>
                 </th>
                 <th scope="col" class="py-2 pr-3 font-medium">Student → partner</th>
-                <th scope="col" class="py-2 font-medium">{{ isRandom ? 'Distance' : 'Score' }}</th>
+                <th scope="col" class="py-2 font-medium">
+                  {{ isPreference ? 'Choice' : isRandom ? 'Distance' : 'Score' }}
+                </th>
               </tr>
             </thead>
             <tbody class="divide-y divide-ink/10">
@@ -127,7 +141,10 @@ useDialog(dialog, {
                   </label>
                 </td>
                 <td class="py-2 font-mono text-xs text-ink">
-                  <template v-if="p.score !== null">{{ p.score.toFixed(2) }}</template>
+                  <template v-if="p.choice != null">{{
+                    ORDINALS[p.choice - 1] ?? p.choice
+                  }}</template>
+                  <template v-else-if="p.score !== null">{{ p.score.toFixed(2) }}</template>
                   <template v-else-if="p.distance_km != null"
                     >{{ p.distance_km.toFixed(1) }} km</template
                   >
@@ -146,10 +163,24 @@ useDialog(dialog, {
             </p>
             <p class="mt-1 text-xs text-ink/70">
               {{
-                isRandom
-                  ? 'No partner accepting their program has an open slot left.'
-                  : 'No partner with open slots left, or no usable match.'
+                isPreference
+                  ? 'None of their choices has an open slot left. Place them by hand, or ask them to choose again.'
+                  : isRandom
+                    ? 'No partner accepting their program has an open slot left.'
+                    : 'No partner with open slots left, or no usable match.'
               }}
+            </p>
+          </div>
+
+          <div v-if="plan.no_preferences?.length">
+            <h3 class="font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70 uppercase">
+              No choices yet ({{ plan.no_preferences.length }})
+            </h3>
+            <p class="mt-1 text-sm text-ink">
+              {{ plan.no_preferences.map((s) => s.name).join(', ') }}
+            </p>
+            <p class="mt-1 text-xs text-ink/70">
+              Left out: they haven’t chosen any partner on their “My partner choices” page.
             </p>
           </div>
 

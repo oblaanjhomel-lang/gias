@@ -38,6 +38,7 @@ use App\Http\Controllers\StudentAssessmentController;
 use App\Http\Controllers\StudentDeploymentController;
 use App\Http\Controllers\StudentDtrController;
 use App\Http\Controllers\StudentEvaluationController;
+use App\Http\Controllers\StudentPlacementPreferenceController;
 use App\Http\Controllers\StudentReportController;
 use App\Http\Controllers\StudentSkillController;
 use App\Http\Controllers\TermController;
@@ -121,6 +122,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:student')->prefix('student')->group(function () {
         Route::get('/skills', [StudentSkillController::class, 'show']);
         Route::get('/recommendations', [RecommendationController::class, 'forStudent']);
+        // Student-preference programs: the student's ranked partner choices (up to 3).
+        Route::get('/placement-preferences', [StudentPlacementPreferenceController::class, 'show']);
+        Route::put('/placement-preferences', [StudentPlacementPreferenceController::class, 'update']);
     });
 
     // {student} = student user id; coordinators only for their own program (UserPolicy::manageStudent).
@@ -143,7 +147,7 @@ Route::middleware('auth:sanctum')->group(function () {
 // Coordinator: own program only (ProgramAccessService → 403); admin: any, with program_id.
 Route::middleware(['auth:sanctum', 'role:admin,coordinator'])->group(function () {
     Route::get('/program-skills', [ProgramSkillController::class, 'index']);
-    // Placement method: skills test + recommendations, or random draw (no skills test).
+    // Placement method: skills test + recommendations, random draw, or student preference (no skills test).
     Route::get('/placement-method', [ProgramPlacementMethodController::class, 'show']);
     Route::put('/placement-method', [ProgramPlacementMethodController::class, 'update']);
     Route::post('/program-skills', [ProgramSkillController::class, 'store']);

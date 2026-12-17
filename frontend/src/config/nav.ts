@@ -1,10 +1,12 @@
-import type { Role } from '@/types/auth'
+import type { PlacementMethod, Role } from '@/types/auth'
 
 export interface NavItem {
   label: string
   to: string
   /** Show a count badge next to the label. */
   badge?: 'pendingApprovals'
+  /** Show only when the user's program places students this way. */
+  placementMethod?: PlacementMethod
 }
 
 /** Sidebar items per role. Modules add their entries here. */
@@ -42,6 +44,7 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: 'Dashboard', to: '/student' },
     { label: 'Find a partner', to: '/student/map' },
     { label: 'Assessments', to: '/student/assessments' },
+    { label: 'My partner choices', to: '/student/choices', placementMethod: 'student_preference' },
     { label: 'My deployment', to: '/student/deployment' },
     { label: 'My evaluation', to: '/student/evaluation' },
   ],

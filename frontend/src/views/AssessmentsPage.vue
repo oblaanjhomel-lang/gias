@@ -70,7 +70,8 @@ function onTabKey(event: KeyboardEvent, index: number): void {
         <h1 class="font-serif text-[26px] leading-tight font-semibold text-ink">Assessments</h1>
         <p class="mt-1 max-w-2xl text-sm text-ink/70">
           Students’ skill levels come only from the skills test, and a student must submit it before
-          they can be recommended or placed, unless the program places by random draw.
+          they can be recommended or placed, unless the program places by random draw or student
+          preference.
         </p>
       </div>
       <div v-if="isAdmin" class="w-72">
@@ -110,11 +111,13 @@ function onTabKey(event: KeyboardEvent, index: number): void {
     <template v-else>
       <PlacementMethodCard :program-id="store.programId" @loaded="placementMethod = $event" />
       <p
-        v-if="placementMethod === 'random_draw'"
+        v-if="placementMethod && placementMethod !== 'skills'"
         class="rounded-md border-l-[3px] border-accent bg-accent/10 px-4 py-3 text-sm text-ink"
       >
-        This program places by random draw, so its students don’t take the skills test. The skills
-        and test below are kept in case you switch back to skills-based placement.
+        This program places by
+        {{ placementMethod === 'random_draw' ? 'random draw' : 'student preference' }}, so its
+        students don’t take the skills test. The skills and test below are kept in case you switch
+        back to skills-based placement.
       </p>
       <div
         role="tablist"

@@ -56,8 +56,8 @@ async function openDraft(algorithm?: DraftAlgorithm): Promise<void> {
           Ranks the Industry Partners that accept the student’s program by comparing the student’s
           assessed skills with the skills each partner needs. This is advisory: you make the final
           placement. Partners with no open slots are left out, and students who haven’t completed
-          the skills assessment can’t be ranked or placed. Programs that place by random draw skip
-          the skills test: their partners are listed nearest first.
+          the skills assessment can’t be ranked or placed. Programs that place by random draw or by
+          student preference skip the skills test: their partners are listed nearest first.
         </p>
       </div>
       <div
@@ -148,6 +148,29 @@ async function openDraft(algorithm?: DraftAlgorithm): Promise<void> {
               {{ student.program?.code ?? 'This program' }} places by random draw: no skills test
               and no skill scores. Partners are listed nearest to the student’s home first.
             </p>
+            <template v-else-if="store.selectedIsPreference">
+              <p class="mt-3 text-sm text-ink/75">
+                {{ student.program?.code ?? 'This program' }} places by student preference: no
+                skills test and no skill scores. Partners are listed nearest to the student’s home
+                first.
+              </p>
+              <ol
+                v-if="student.preferences.length"
+                class="mt-2 flex flex-wrap gap-1.5"
+                aria-label="Student’s partner choices"
+              >
+                <li
+                  v-for="p in student.preferences"
+                  :key="p.partner_id"
+                  class="rounded-full bg-accent/20 px-2.5 py-0.5 text-xs text-accent-ink"
+                >
+                  Choice {{ p.choice }} · {{ p.company_name }}
+                </li>
+              </ol>
+              <p v-else class="mt-2 text-sm text-accent-ink">
+                The student hasn’t chosen any partner yet.
+              </p>
+            </template>
             <ul
               v-else-if="student.skills.length"
               class="mt-3 flex flex-wrap gap-1.5"
@@ -170,7 +193,7 @@ async function openDraft(algorithm?: DraftAlgorithm): Promise<void> {
           </section>
 
           <CompareView
-            v-if="store.view === 'compare' && !store.selectedIsRandomDraw"
+            v-if="store.view === 'compare' && !store.selectedWithoutSkills"
             :key="student.id"
           />
           <RankingTable
@@ -184,7 +207,7 @@ async function openDraft(algorithm?: DraftAlgorithm): Promise<void> {
             {{ store.result.excluded.map((p) => p.company_name).join(', ') }}.
           </p>
 
-          <WhyScoreCard v-if="!store.selectedIsRandomDraw" />
+          <WhyScoreCard v-if="!store.selectedWithoutSkills" />
         </template>
       </div>
     </div>

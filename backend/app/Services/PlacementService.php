@@ -10,6 +10,7 @@ use App\Events\PlacementWithdrawn;
 use App\Events\StudentPlaced;
 use App\Models\Deployment;
 use App\Models\IndustryPartner;
+use App\Models\PlacementPreference;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  * Each placement records the partner's rank under each algorithm and a snapshot of the
  * recommendation at that moment, for evaluation. Module 5R: only a student who has submitted
  * the skills assessment can be placed (422 otherwise), unless their program places by random
- * draw (no skills test; no algorithm ranks are recorded).
+ * draw or student preference (no skills test; no algorithm ranks are recorded).
  */
 class PlacementService
 {
@@ -129,26 +130,38 @@ class PlacementService
             $this->fail('student_id', "{$studentUser->name} hasn't completed the skills assessment.");
         }
 
-        $randomDraw = $studentUser->program?->placement_method === PlacementMethod::RandomDraw;
-        if ($algorithm === RecommendationService::RANDOM && ! $randomDraw) {
-            $this->fail('algorithm', "{$studentUser->name}'s program doesn't place by random draw.");
+        $method = $studentUser->program?->placement_method ?? PlacementMethod::Skills;
+        foreach (PlacementMethod::cases() as $other) {
+            if ($other !== $method && $algorithm !== null && $algorithm === $other->draftAlgorithm()) {
+                $this->fail('algorithm', "{$studentUser->name}'s program doesn't place by {$other->label()}.");
+            }
         }
-        if ($randomDraw && in_array($algorithm, RecommendationService::ALGORITHMS, true)) {
-            $this->fail('algorithm', "{$studentUser->name}'s program places by random draw, not by skills recommendations.");
+        if (! $method->usesSkillsTest() && in_array($algorithm, RecommendationService::ALGORITHMS, true)) {
+            $this->fail('algorithm', "{$studentUser->name}'s program places by {$method->label()}, not by skills recommendations.");
         }
-        if ($randomDraw) {
+        if (! $method->usesSkillsTest()) {
             // No recommender ranked anything: no ranks, so the algorithm comparison leaves it out.
+            $snapshot = [
+                'generated_at' => now()->toIso8601String(),
+                'placement_method' => $method->value,
+                'algorithm_used' => $algorithm ?? 'manual',
+            ];
+            if ($method === PlacementMethod::StudentPreference && $student) {
+                $snapshot['preferences'] = $student->placementPreferences()->with('industryPartner:id,user_id,company_name')->get()
+                    ->map(fn (PlacementPreference $p) => [
+                        'choice' => $p->choice,
+                        'partner_id' => $p->industryPartner->user_id,
+                        'company_name' => $p->industryPartner->company_name,
+                    ])->all();
+            }
+
             return [
                 'studentUser' => $studentUser,
                 'partnerUser' => $partnerUser,
                 'algorithm' => $algorithm ?? 'manual',
                 'startDate' => $startDate,
                 'ranks' => array_fill_keys(RecommendationService::ALGORITHMS, null),
-                'snapshot' => [
-                    'generated_at' => now()->toIso8601String(),
-                    'placement_method' => PlacementMethod::RandomDraw->value,
-                    'algorithm_used' => $algorithm ?? 'manual',
-                ],
+                'snapshot' => $snapshot,
             ];
         }
 

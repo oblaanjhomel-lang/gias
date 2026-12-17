@@ -120,6 +120,14 @@ export const ACCOUNTS = {
   },
   /** Jerome Santos (student40): BTLED intern at Kapalong, BTLED's only active placement. */
   drawStudent: { email: 'student40@demo.gias.test', password: 'password', home: '/student' },
+  /** BSDRM coordinator: the student-preference test. No other test uses BSDRM. */
+  preferenceCoordinator: {
+    email: 'demo.coordinator.bsdrm@dnsc.edu.ph',
+    password: 'password',
+    home: '/coordinator',
+  },
+  /** Bryan Bautista (student47): BSDRM, not placed. */
+  preferenceStudent: { email: 'student47@demo.gias.test', password: 'password', home: '/student' },
 } as const
 
 export type Account = keyof typeof ACCOUNTS

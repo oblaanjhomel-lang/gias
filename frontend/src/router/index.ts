@@ -179,6 +179,12 @@ const router = createRouter({
           meta: { roles: ['student'], title: 'Assessment' },
         },
         {
+          path: 'student/choices',
+          name: 'student-choices',
+          component: () => import('@/views/StudentChoicesPage.vue'),
+          meta: { roles: ['student'], title: 'My partner choices' },
+        },
+        {
           path: 'student/deployment',
           name: 'student-deployment',
           component: () => import('@/views/StudentDeploymentPage.vue'),

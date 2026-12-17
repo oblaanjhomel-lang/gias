@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Enums\AssessmentStatus;
 use App\Enums\AttemptStatus;
-use App\Enums\PlacementMethod;
 use App\Models\Assessment;
 use App\Models\AssessmentAnswer;
 use App\Models\AssessmentAttempt;
@@ -440,9 +439,9 @@ class AttemptService
         return $studentUser->student()->firstOrFail();
     }
 
-    /** Whether the student's program uses the skills test (not for a random-draw program). */
+    /** Whether the student's program uses the skills test (not for random draw or student preference). */
     private function required(User $studentUser): bool
     {
-        return $studentUser->program?->placement_method !== PlacementMethod::RandomDraw;
+        return $studentUser->program?->placement_method->usesSkillsTest() ?? true;
     }
 }
