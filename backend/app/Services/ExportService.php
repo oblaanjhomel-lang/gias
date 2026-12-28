@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Deployment;
 use App\Models\RecommendationFeedback;
 use App\Models\User;
+use App\Support\SelectedSchoolYear;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -16,7 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class ExportService
 {
-    /** The placements the viewer may see (dean: own institute). */
+    /** The viewed school year's placements the viewer may see (dean: own institute). */
     public function placements(User $viewer): StreamedResponse
     {
         $scope = $viewer->programScope();
@@ -24,7 +25,7 @@ class ExportService
         return $this->stream('gias-placements', [
             'student', 'program', 'partner', 'algorithm_used', 'rank_cos', 'rank_wsm', 'rank_fuzzy', 'date', 'status',
         ], function () use ($scope) {
-            foreach (Deployment::query()->when($scope !== null, $this->ofPrograms($scope))->with(['student.user.program', 'industryPartner'])->orderBy('start_date')->orderBy('id')->lazy() as $d) {
+            foreach (Deployment::query()->tap(fn (Builder $q) => SelectedSchoolYear::limitDeployments($q))->when($scope !== null, $this->ofPrograms($scope))->with(['student.user.program', 'industryPartner'])->orderBy('start_date')->orderBy('id')->lazy() as $d) {
                 yield [
                     $d->student?->user?->name,
                     $d->student?->user?->program?->code,
@@ -40,7 +41,7 @@ class ExportService
         });
     }
 
-    /** The recommendation ratings the viewer may see (dean: own institute). */
+    /** The viewed school year's recommendation ratings the viewer may see (dean: own institute). */
     public function feedback(User $viewer): StreamedResponse
     {
         $scope = $viewer->programScope();
@@ -48,7 +49,7 @@ class ExportService
         return $this->stream('gias-recommendation-feedback', [
             'student', 'program', 'algorithm', 'rating', 'comment', 'rated_by', 'date',
         ], function () use ($scope) {
-            foreach (RecommendationFeedback::query()->when($scope !== null, $this->ofPrograms($scope))->with(['student.user.program', 'ratedBy'])->orderBy('created_at')->orderBy('id')->lazy() as $f) {
+            foreach (RecommendationFeedback::query()->tap(fn (Builder $q) => SelectedSchoolYear::limitFeedback($q))->when($scope !== null, $this->ofPrograms($scope))->with(['student.user.program', 'ratedBy'])->orderBy('created_at')->orderBy('id')->lazy() as $f) {
                 yield [
                     $f->student?->user?->name,
                     $f->student?->user?->program?->code,

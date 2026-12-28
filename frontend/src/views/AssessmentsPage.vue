@@ -7,6 +7,7 @@ import ProgramSkillsTab from '@/components/assessments/ProgramSkillsTab.vue'
 import ResultsTab from '@/components/assessments/ResultsTab.vue'
 import { useAssessmentsStore } from '@/stores/assessments'
 import { useAuthStore } from '@/stores/auth'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import type { Program } from '@/types/accounts'
 import type { PlacementMethod } from '@/types/auth'
 
@@ -24,6 +25,8 @@ const TABS: { key: Tab; label: string }[] = [
 
 const auth = useAuthStore()
 const store = useAssessmentsStore()
+/** A past school year shows only its students' results. */
+const years = useViewedYearStore()
 /** Admin, or a dean (limited to their institute). */
 const isAdmin = computed(() => auth.isAdminLevel)
 
@@ -35,12 +38,14 @@ const placementMethod = ref<PlacementMethod | null>(null)
 
 async function loadAll(): Promise<void> {
   store.reset()
-  if (!ready.value) return
+  if (!ready.value || years.isPast) return // the results load themselves
   await Promise.all([store.loadSkills(), store.loadTest()])
 }
 
 watch(programChoice, (value) => {
-  store.programId = value ? Number(value) : null
+  const id = value ? Number(value) : null
+  if (years.isPast && id === store.programId) return // already showing its results
+  store.programId = id
   loadAll()
 })
 
@@ -71,7 +76,10 @@ function onTabKey(event: KeyboardEvent, index: number): void {
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="font-serif text-[26px] leading-tight font-semibold text-ink">Assessments</h1>
-        <p class="mt-1 max-w-2xl text-sm text-ink/70">
+        <p v-if="years.isPast" class="mt-1 max-w-2xl text-sm text-ink/70">
+          Skills test results of the students of {{ years.pastLabel }}.
+        </p>
+        <p v-else class="mt-1 max-w-2xl text-sm text-ink/70">
           Students’ skill levels come only from the skills test, and a student must submit it before
           they can be recommended or placed, unless the program places by random draw or student
           preference.
@@ -109,7 +117,15 @@ function onTabKey(event: KeyboardEvent, index: number): void {
       </p>
     </div>
 
-    <p v-if="!ready" class="text-sm text-ink/70">Choose a program to manage its assessments.</p>
+    <p v-if="!ready" class="text-sm text-ink/70">
+      {{
+        years.isPast
+          ? 'Choose a program to see its results.'
+          : 'Choose a program to manage its assessments.'
+      }}
+    </p>
+
+    <ResultsTab v-else-if="years.isPast" :key="store.programId ?? 'own'" />
 
     <template v-else>
       <PlacementMethodCard :program-id="store.programId" @loaded="placementMethod = $event" />

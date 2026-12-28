@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\User;
 use App\Support\AcademicTerm;
+use App\Support\SelectedSchoolYear;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\Cache;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\DB;
  *  - province: the HOST partner's province for deployment and partner figures, the
  *    student's home province for student-population figures (placement rate, skills held).
  *    "by_province" always lists all six provinces.
+ *  - A past school year being viewed: only its terms; student figures count that year's students.
  *  - Partner capacity (active partners, utilization, open slots) is shared across programs,
  *    so it isn't narrowed by program.
  */
@@ -45,7 +47,7 @@ class AnalyticsService
 
     /**
      * @param  array{term?: string|null, program_id?: int|string|null, province?: string|null}  $filters
-     * @return array{term: AcademicTerm, program_id: int|null, program_ids: list<int>|null, institute: string|null, province: string|null, admin: bool}
+     * @return array{term: AcademicTerm, past_year: int|null, program_id: int|null, program_ids: list<int>|null, institute: string|null, province: string|null, admin: bool}
      */
     public function scope(User $viewer, array $filters): array
     {
@@ -55,9 +57,12 @@ class AnalyticsService
             ? (isset($filters['program_id']) && $filters['program_id'] !== '' ? (int) $filters['program_id'] : null)
             : (int) ($viewer->program_id ?? 0);
         $allowed = $viewer->programScope();
+        $past = SelectedSchoolYear::past();
+        $term = ! empty($filters['term']) ? AcademicTerm::fromKey($filters['term']) : null;
 
         return [
-            'term' => ! empty($filters['term']) ? AcademicTerm::fromKey($filters['term']) : AcademicTerm::current(),
+            'term' => $term === null || ($past !== null && $term->ayStart !== $past) ? $this->defaultTerm($viewer) : $term,
+            'past_year' => $past,
             'program_id' => $programId,
             // What the queries filter on: null = every program; never outside the viewer's scope.
             'program_ids' => match (true) {
@@ -72,6 +77,24 @@ class AnalyticsService
     }
 
     /**
+     * The current term. In a past school year: its latest term with placements the viewer may see,
+     * else its first.
+     */
+    public function defaultTerm(User $viewer): AcademicTerm
+    {
+        $past = SelectedSchoolYear::past();
+        if ($past === null) {
+            return AcademicTerm::current();
+        }
+
+        $terms = AcademicTerm::ofYear($past);
+        $scope = ['program_ids' => $viewer->programScope(), 'province' => null];
+
+        return collect($terms)->reverse()
+            ->first(fn (AcademicTerm $term) => $this->deployments(['term' => $term] + $scope)->exists(), $terms[0]);
+    }
+
+    /**
      * Cached for 5 minutes per role + scope + filters.
      *
      * @param  array<string, mixed>  $filters
@@ -81,7 +104,7 @@ class AnalyticsService
     {
         $scope = $this->scope($viewer, $filters);
         $key = 'analytics:overview:'.md5(json_encode([
-            $scope['admin'] ? 'admin' : 'coordinator', $scope['term']->key(), $scope['program_id'], $scope['program_ids'], $scope['province'],
+            $scope['admin'] ? 'admin' : 'coordinator', $scope['term']->key(), $scope['program_id'], $scope['program_ids'], $scope['province'], $scope['past_year'],
         ]));
 
         return Cache::remember($key, self::CACHE_SECONDS, fn () => $this->compute($viewer, $scope));
@@ -217,24 +240,30 @@ class AnalyticsService
 
     /**
      * Students in scope who are active OR were placed in the term (so past terms, whose
-     * students may have graduated, still have a meaningful denominator). Columns: t.placed.
+     * students may have graduated, still have a meaningful denominator). In a past school year:
+     * that year's students, archived since or not. Columns: t.placed.
      *
      * @param  array<string, mixed>  $scope
      */
     public function studentPopulation(array $scope, bool $groupByProgram = false): QueryBuilder
     {
         [$start, $end] = $this->termDates($scope['term']);
+        $past = $scope['past_year'];
         $inner = DB::table('students as s')
             ->join('users as u', 'u.id', '=', 's.user_id')
             ->where('u.role', UserRole::Student->value)
             ->when($scope['program_ids'] !== null, fn (QueryBuilder $q) => $q->whereIn('u.program_id', $scope['program_ids']))
             ->when($scope['province'], fn (QueryBuilder $q) => $q->where('s.province', $scope['province']))
+            ->when($past !== null, fn (QueryBuilder $q) => $q
+                ->whereIn('u.status', [UserStatus::Active->value, UserStatus::Inactive->value])
+                ->tap(fn (QueryBuilder $q) => SelectedSchoolYear::limitStudents($q, $past, 's')))
             ->selectRaw(
                 "u.program_id, u.status, exists (select 1 from deployments x where x.student_id = s.id and x.status <> 'withdrawn' and x.start_date between ? and ?) as placed",
                 [$start, $end],
             );
 
-        return DB::query()->fromSub($inner, 't')->where(fn (QueryBuilder $q) => $q->where('t.status', UserStatus::Active->value)->orWhere('t.placed', true));
+        return DB::query()->fromSub($inner, 't')->when($past === null, fn (QueryBuilder $q) => $q
+            ->where(fn (QueryBuilder $q) => $q->where('t.status', UserStatus::Active->value)->orWhere('t.placed', true)));
     }
 
     /**
@@ -368,7 +397,8 @@ class AnalyticsService
 
     /**
      * Per active skill (Module 5R: skills belong to a program): active partners needing it for
-     * that program vs active students OF that program who have it (assessment levels).
+     * that program vs active students OF that program who have it (assessment levels). In a past
+     * school year: that year's students.
      * With a program in scope only that program's skills; otherwise every program's, each row
      * tagged with its program. Sorted by gap, largest first.
      *
@@ -380,11 +410,19 @@ class AnalyticsService
         $need = 'select count(*) from partner_skill ps join industry_partners ip on ip.id = ps.industry_partner_id '
             ."join users pu on pu.id = ip.user_id where ps.skill_id = sk.id and ps.program_id = sk.program_id and pu.status = 'active'";
         $have = 'select count(*) from student_skill ss join students s on s.id = ss.student_id '
-            ."join users u on u.id = s.user_id where ss.skill_id = sk.id and u.program_id = sk.program_id and u.role = 'student' and u.status = 'active'";
+            ."join users u on u.id = s.user_id where ss.skill_id = sk.id and u.program_id = sk.program_id and u.role = 'student' and u.status in ('active'".($scope['past_year'] !== null ? ", 'inactive')" : ')');
         $bindings = [];
         if ($scope['province']) {
             $need .= ' and ip.province = ?';
             $bindings[] = $scope['province'];
+        }
+        if ($scope['past_year'] !== null) {
+            $ofYear = DB::table('students as ys')->select('ys.id')
+                ->tap(fn (QueryBuilder $q) => SelectedSchoolYear::limitStudents($q, $scope['past_year'], 'ys'));
+            $have .= " and s.id in ({$ofYear->toSql()})";
+            array_push($bindings, ...$ofYear->getBindings());
+        }
+        if ($scope['province']) {
             $have .= ' and s.province = ?';
             $bindings[] = $scope['province'];
         }

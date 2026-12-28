@@ -13,6 +13,28 @@ export const ALGORITHM_LABELS: Record<Algorithm, string> = {
   fuzzy: 'Fuzzy logic',
 }
 
+/** What a stored placement was made with. */
+export type PlacementMethodUsed = Algorithm | 'random' | 'preference' | 'manual'
+
+/** A student of a past school year (GET /api/placements/history). `id` = user id. */
+export interface PlacementHistoryRow {
+  id: number
+  name: string
+  student_number: string
+  program: string | null
+  placement: {
+    deployment_id: number
+    company_name: string
+    city: string
+    start_date: string
+    status: 'active' | 'completed' | 'closed' | 'withdrawn'
+    /** null: placed before this was recorded. */
+    method: PlacementMethodUsed | null
+    /** The partner's rank by that method (skills-based only). */
+    rank: number | null
+  } | null
+}
+
 /** The page's algorithm tabs. */
 export type RecommendationView = Algorithm | 'compare'
 

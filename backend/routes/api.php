@@ -74,8 +74,11 @@ Route::middleware(['guest', 'throttle:'.config('gias.registrations_per_minute').
     Route::post('/partner', [RegistrationController::class, 'partner']);
 });
 
+// `school-year`: pages about students and their OJT, which an admin, dean or coordinator can also
+// view for a past school year (X-School-Year header, view only). See ApplySchoolYear.
+
 // Approvals. {student} / {partner} resolve only users with that role (404 otherwise).
-Route::middleware('auth:sanctum')->prefix('approvals')->controller(ApprovalController::class)->group(function () {
+Route::middleware(['auth:sanctum', 'school-year'])->prefix('approvals')->controller(ApprovalController::class)->group(function () {
     Route::middleware('role:admin,dean,coordinator')->group(function () {
         Route::get('/counts', 'counts');
         Route::get('/students', 'students');
@@ -93,7 +96,7 @@ Route::middleware('auth:sanctum')->prefix('approvals')->controller(ApprovalContr
 });
 
 // GIS map
-Route::middleware('auth:sanctum')->prefix('map')->controller(MapController::class)->group(function () {
+Route::middleware(['auth:sanctum', 'school-year'])->prefix('map')->controller(MapController::class)->group(function () {
     Route::get('/config', 'config');
     Route::get('/partners', 'partners')->middleware('role:admin,dean,coordinator,student,partner');
     Route::get('/unlocated', 'unlocated')->middleware('role:admin,dean');
@@ -105,7 +108,7 @@ Route::middleware('auth:sanctum')->prefix('map')->controller(MapController::clas
 
 // Partner details page, opened from the map. Who sees what: PartnerDetailService.
 Route::get('/partners/{partner}', PartnerDetailController::class)
-    ->middleware(['auth:sanctum', 'role:admin,dean,coordinator,student,partner']);
+    ->middleware(['auth:sanctum', 'school-year', 'role:admin,dean,coordinator,student,partner']);
 
 // Skills, recommendations (advisory) and placements
 Route::middleware('auth:sanctum')->group(function () {
@@ -113,7 +116,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/recommendation-settings', [RecommendationSettingsController::class, 'show']);
         // System-wide weights: deans can see them, only the admin changes them.
         Route::put('/recommendation-settings', [RecommendationSettingsController::class, 'update'])->middleware('role:admin');
-        Route::get('/recommendations/export', RecommendationExportController::class);
+        Route::get('/recommendations/export', RecommendationExportController::class)->middleware('school-year');
     });
 
     // Partner matching profile (Module 5R): accepted programs and the skills needed per program.
@@ -136,7 +139,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // {student} = student user id; coordinators only for their own program (UserPolicy::manageStudent).
-    Route::middleware('role:admin,dean,coordinator')->group(function () {
+    Route::middleware(['school-year', 'role:admin,dean,coordinator'])->group(function () {
         Route::get('/recommendations/students', [RecommendationController::class, 'students']);
         Route::get('/recommendations/students/{student}', [RecommendationController::class, 'show'])
             ->can('manageStudent', 'student');
@@ -144,6 +147,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/recommendations/students/{student}/feedback', [RecommendationController::class, 'feedback'])
             ->can('manageStudent', 'student');
 
+        // A school year's students and where they were placed (the page of a past year).
+        Route::get('/placements/history', [PlacementController::class, 'history']);
         Route::post('/placements', [PlacementController::class, 'store']);
         Route::post('/placements/batch', [PlacementController::class, 'batch']);
         Route::patch('/placements/{deployment}/withdraw', [PlacementController::class, 'withdraw'])
@@ -153,7 +158,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
 // Module 5R: per-program skills and the skills assessment (one published version per program).
 // Coordinator: own program only (ProgramAccessService → 403); admin: any, with program_id.
-Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator'])->group(function () {
+Route::middleware(['auth:sanctum', 'school-year', 'role:admin,dean,coordinator'])->group(function () {
     Route::get('/program-skills', [ProgramSkillController::class, 'index']);
     // Placement method: skills test + recommendations, random draw, or student preference (no skills test).
     Route::get('/placement-method', [ProgramPlacementMethodController::class, 'show']);
@@ -232,7 +237,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Coordinator (own program) / admin (all). Withdraw: PATCH /api/placements/{deployment}/withdraw.
-    Route::middleware('role:admin,dean,coordinator')->prefix('monitoring')->group(function () {
+    Route::middleware(['school-year', 'role:admin,dean,coordinator'])->prefix('monitoring')->group(function () {
         Route::get('/summary', [MonitoringController::class, 'summary']);
         Route::get('/deployments', [MonitoringController::class, 'index']);
         Route::get('/deployments/{deployment}', [MonitoringController::class, 'show'])
@@ -260,7 +265,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::put('/admin/programs/{program}/required-hours', [ProgramController::class, 'updateRequiredHours'])
-        ->middleware('role:admin,dean')->whereNumber('program');
+        ->middleware(['school-year', 'role:admin,dean'])->whereNumber('program');
 });
 
 // Evaluations: partner rates, coordinator reviews (70/30), student sees reviewed results
@@ -277,7 +282,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Coordinator (own program) / admin ({evaluation}: EvaluationPolicy::review)
-    Route::middleware('role:admin,dean,coordinator')->prefix('evaluations')->controller(EvaluationController::class)->group(function () {
+    Route::middleware(['school-year', 'role:admin,dean,coordinator'])->prefix('evaluations')->controller(EvaluationController::class)->group(function () {
         $scoped = fn ($route) => $route->whereNumber('evaluation')->can('review', 'evaluation');
 
         Route::get('/summary', 'summary');
@@ -290,9 +295,13 @@ Route::middleware('auth:sanctum')->group(function () {
         $scoped(Route::post('/{evaluation}/return', 'return'));
     });
 
-    Route::get('/admin/evaluations/export', EvaluationExportController::class)->middleware('role:admin,dean');
+    Route::get('/admin/evaluations/export', EvaluationExportController::class)->middleware(['school-year', 'role:admin,dean']);
     Route::get('/student/evaluations', [StudentEvaluationController::class, 'index'])->middleware('role:student');
 });
+
+// The school years to choose from in the top bar.
+Route::get('/school-year-options', [SchoolYearController::class, 'options'])
+    ->middleware(['auth:sanctum', 'role:admin,dean,coordinator']);
 
 // Admin, and deans for their own institute's programs (User::programScope()).
 Route::middleware(['auth:sanctum', 'role:admin,dean'])->prefix('admin')->group(function () {
@@ -345,11 +354,11 @@ Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator,partner,student'
 });
 
 // Dashboards, analytics and reports (Module 9)
-Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator,partner,student'])->group(function () {
+Route::middleware(['auth:sanctum', 'school-year', 'role:admin,dean,coordinator,partner,student'])->group(function () {
     Route::get('/terms', TermController::class);
     Route::get('/dashboard', DashboardController::class);
 });
-Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator'])->group(function () {
+Route::middleware(['auth:sanctum', 'school-year', 'role:admin,dean,coordinator'])->group(function () {
     Route::get('/analytics/overview', [AnalyticsController::class, 'overview']);
     Route::get('/reports/{type}', ReportController::class)->whereIn('type', ['deployments', 'partners', 'programs', 'algorithms']);
 });

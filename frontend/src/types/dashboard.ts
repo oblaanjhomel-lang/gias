@@ -52,6 +52,40 @@ export interface CoordinatorDashboard {
   }
 }
 
+/** A past school year (admin, dean, coordinator), for the students in their scope. */
+export interface PastYearDashboard {
+  role: 'admin' | 'dean' | 'coordinator'
+  /** "AY 2025–2026" */
+  past_year: string
+  stats: {
+    students: number
+    /** Students with a placement that wasn't withdrawn. */
+    placed: number
+    finished: number
+    ongoing: number
+    withdrawn: number
+    partners: number
+    avg_final_rating: number | null
+    avg_final_descriptor: string | null
+  }
+  /** Up to 10, most interns first. `id` = the partner's user id. */
+  by_partner: {
+    id: number
+    company: string
+    city: string
+    interns: number
+    avg_final_rating: number | null
+  }[]
+  by_program: {
+    code: string
+    name: string
+    students: number
+    placed: number
+    finished: number
+    avg_final_rating: number | null
+  }[]
+}
+
 export interface PartnerDashboard {
   role: 'partner'
   stats: {
@@ -100,7 +134,8 @@ export interface StudentDashboard {
   next_steps: NextStep[]
 }
 
-export type Dashboard = AdminDashboard | CoordinatorDashboard | PartnerDashboard | StudentDashboard
+export type Dashboard =
+  AdminDashboard | CoordinatorDashboard | PastYearDashboard | PartnerDashboard | StudentDashboard
 
 /** GET /api/partner/hosting-history (Revision R3): counts only, newest term first. */
 export interface HostingHistoryRow {

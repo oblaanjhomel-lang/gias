@@ -1,5 +1,11 @@
 import http from '@/lib/http'
-import type { SchoolYearOverview } from '@/types/schoolYears'
+import type { SchoolYearOption, SchoolYearOverview } from '@/types/schoolYears'
+
+/** Admin, dean, coordinator: the years of the top bar's dropdown, newest first. */
+export async function options(): Promise<SchoolYearOption[]> {
+  const { data } = await http.get<{ data: SchoolYearOption[] }>('/api/school-year-options')
+  return data.data
+}
 
 /** Admin: the current school year, past ones, and what starting a new one would do. */
 export async function overview(): Promise<SchoolYearOverview> {

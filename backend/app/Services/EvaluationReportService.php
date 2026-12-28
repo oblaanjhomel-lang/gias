@@ -26,15 +26,16 @@ class EvaluationReportService
 
     /**
      * $deploymentIds (a subquery selecting deployment ids) narrows the viewer's scope further,
-     * e.g. to one term and province for analytics.
+     * e.g. to one term and province for analytics. Without it: the school year being viewed.
      *
      * @return array<string, mixed>
      */
     public function summary(User $viewer, ?EvaluationType $type, mixed $deploymentIds = null): array
     {
-        $scopeIds = $this->monitoring->inScope($viewer)
-            ->when($deploymentIds !== null, fn ($q) => $q->whereIn('deployments.id', $deploymentIds))
-            ->select('deployments.id');
+        $scopeIds = ($deploymentIds === null
+            ? $this->monitoring->inYear($viewer)
+            : $this->monitoring->inScope($viewer)->whereIn('deployments.id', $deploymentIds)
+        )->select('deployments.id');
         $evaluations = fn (): QueryBuilder => DB::table('evaluations as e')
             ->join('deployments as d', 'd.id', '=', 'e.deployment_id')
             ->whereIn('d.id', $scopeIds)
@@ -90,7 +91,7 @@ class EvaluationReportService
             function () use ($viewer, $type, $criteria) {
                 $rows = Evaluation::query()
                     ->where('type', $type)
-                    ->whereIn('deployment_id', $this->monitoring->inScope($viewer)->select('deployments.id'))
+                    ->whereIn('deployment_id', $this->monitoring->inYear($viewer)->select('deployments.id'))
                     ->with(['deployment.student.user.program', 'deployment.industryPartner'])
                     ->orderBy('id')
                     ->lazy();

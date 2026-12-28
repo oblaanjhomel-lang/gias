@@ -7,12 +7,14 @@ import RequiredHoursCard from '@/components/monitoring/RequiredHoursCard.vue'
 import { formatDate } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import { useMonitoringStore } from '@/stores/monitoring'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import { PROVINCES, type Program } from '@/types/accounts'
 import type { MonitoringFilter } from '@/types/monitoring'
 
 /** /coordinator/monitoring ("Intern monitoring") and /admin|dean/monitoring ("All deployments"). */
 const auth = useAuthStore()
 const store = useMonitoringStore()
+const years = useViewedYearStore()
 /** Admin, or a dean (limited to their institute). */
 const isAdmin = computed(() => auth.isAdminLevel)
 const allProgramsLabel = computed(() =>
@@ -300,7 +302,7 @@ const th = 'px-4 py-2.5 font-medium'
     </section>
 
     <RequiredHoursCard
-      v-if="isAdmin"
+      v-if="isAdmin && !years.isPast"
       @saved="
         (m) => {
           store.notice = m

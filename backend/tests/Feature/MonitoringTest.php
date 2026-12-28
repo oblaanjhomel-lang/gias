@@ -9,6 +9,7 @@ use App\Events\DeploymentCompleted;
 use App\Models\Deployment;
 use App\Models\Evaluation;
 use App\Models\IndustryPartner;
+use App\Models\SchoolYear;
 use App\Models\Student;
 use App\Models\WeeklyReport;
 use App\Services\WeeklyReportService;
@@ -279,6 +280,7 @@ class MonitoringTest extends TestCase
 
         $first = $this->deployment($this->student($this->bsit, self::TAGUM));
         $this->report($first, 1, 40);
+        SchoolYear::currentAyStart(); // cached on first use: not part of the list's queries
         $one = $count();
 
         foreach (range(1, 9) as $i) {

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useMapStore } from '@/stores/map'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import { PROVINCES, type Province } from '@/types/accounts'
-import { SATURATIONS, type HeatMetric, type Saturation, type MapView } from '@/types/map'
+import { SATURATIONS, type HeatMetric, type LegendSaturation, type MapView } from '@/types/map'
 import { HEAT_GRADIENT } from './heatLayer'
 import { SATURATION_STYLE } from './mapMarkers'
 
@@ -11,12 +12,14 @@ const props = defineProps<{ isAdmin: boolean }>()
 const emit = defineEmits<{ focus: [id: number]; place: [id: number, company: string] }>()
 
 const store = useMapStore()
+/** Past school years show who hosted interns then: no open slots, coverage or pin tools. */
+const years = useViewedYearStore()
 
-const legend = computed<Saturation[]>(() =>
+const legend = computed<LegendSaturation[]>(() =>
   props.isAdmin ? SATURATIONS : SATURATIONS.filter((s) => s !== 'pending'),
 )
 
-const legendLabels: Record<Saturation, string> = {
+const legendLabels: Record<LegendSaturation, string> = {
   open: 'Open (3+ slots)',
   near: 'Nearly full (1–2 slots)',
   full: 'Full',
@@ -33,6 +36,9 @@ const heatMetrics: { key: HeatMetric; label: string; empty: string }[] = [
   { key: 'interns', label: 'Interns deployed', empty: 'deployed interns' },
   { key: 'open_slots', label: 'Open slots', empty: 'open slots' },
 ]
+const heatChoices = computed(() =>
+  years.isPast ? heatMetrics.filter((m) => m.key !== 'open_slots') : heatMetrics,
+)
 const heatEmpty = computed(() => heatMetrics.find((m) => m.key === store.heatMetric)?.empty)
 
 const province = computed({
@@ -66,6 +72,9 @@ const chip =
       <h1 class="mt-1 font-serif text-xl leading-snug font-semibold text-ink">
         Industry Partners &amp; Deployment Sites
       </h1>
+      <p v-if="years.isPast" class="mt-1 text-xs leading-relaxed text-ink/70">
+        Partners that hosted interns in {{ years.pastLabel }}.
+      </p>
     </header>
 
     <!-- Summary -->
@@ -78,18 +87,18 @@ const chip =
           </dd>
         </div>
         <div class="rounded-md bg-canvas px-3 py-2.5">
-          <dt :class="sectionLabel">Interns deployed</dt>
+          <dt :class="sectionLabel">{{ years.isPast ? 'Interns hosted' : 'Interns deployed' }}</dt>
           <dd class="font-mono text-xl font-medium text-ink">
             {{ store.summary?.interns_deployed ?? '–' }}
           </dd>
         </div>
-        <div class="rounded-md bg-canvas px-3 py-2.5">
+        <div v-if="!years.isPast" class="rounded-md bg-canvas px-3 py-2.5">
           <dt :class="sectionLabel">Open slots</dt>
           <dd class="font-mono text-xl font-medium text-ink">
             {{ store.summary?.open_slots ?? '–' }}
           </dd>
         </div>
-        <div class="rounded-md bg-canvas px-3 py-2.5">
+        <div v-if="!years.isPast" class="rounded-md bg-canvas px-3 py-2.5">
           <dt :class="sectionLabel">Coverage</dt>
           <dd class="font-mono text-xl font-medium text-brand">{{ coveragePercent }}</dd>
         </div>
@@ -128,7 +137,7 @@ const chip =
           v-model="store.heatMetric"
           class="mt-1 block h-10 w-full rounded-md border border-ink/25 bg-white px-3 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand"
         >
-          <option v-for="m in heatMetrics" :key="m.key" :value="m.key">{{ m.label }}</option>
+          <option v-for="m in heatChoices" :key="m.key" :value="m.key">{{ m.label }}</option>
         </select>
         <p v-if="!store.heatPoints.length" class="mt-2 text-sm text-ink/70">
           No {{ heatEmpty }} match these filters.
@@ -197,7 +206,7 @@ const chip =
     </section>
 
     <!-- Saturation legend (each row filters) -->
-    <fieldset>
+    <fieldset v-if="!years.isPast">
       <legend :class="sectionLabel">Saturation</legend>
       <div class="mt-2 space-y-1.5">
         <label
@@ -223,7 +232,7 @@ const chip =
     </fieldset>
 
     <!-- Coverage radius -->
-    <section class="space-y-2">
+    <section v-if="!years.isPast" class="space-y-2">
       <label class="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
         <input
           v-model="store.showCoverage"
@@ -247,7 +256,7 @@ const chip =
     </section>
 
     <!-- Admin pin tools -->
-    <section v-if="isAdmin" class="space-y-3">
+    <section v-if="isAdmin && !years.isPast" class="space-y-3">
       <button
         type="button"
         :aria-pressed="store.editMode"
@@ -314,9 +323,12 @@ const chip =
               class="shrink-0 font-mono text-xs font-medium"
               :style="{ color: SATURATION_STYLE[feature.properties.saturation].text }"
             >
-              {{ feature.properties.filled }}/{{ feature.properties.intern_slots }}
+              {{ feature.properties.filled
+              }}<template v-if="!years.isPast">/{{ feature.properties.intern_slots }}</template>
               <span class="sr-only">
-                interns, {{ SATURATION_STYLE[feature.properties.saturation].label }}
+                interns<template v-if="!years.isPast"
+                  >, {{ SATURATION_STYLE[feature.properties.saturation].label }}</template
+                >
               </span>
             </span>
           </button>
@@ -326,10 +338,13 @@ const chip =
 
     <p class="text-xs leading-relaxed text-ink/70">
       <template v-if="store.view === 'pins'">
-        Marker size grows with interns deployed · addresses located at registration
+        Marker size grows with interns {{ years.isPast ? 'hosted' : 'deployed' }} · addresses
+        located at registration
       </template>
       <template v-else>
-        Colours compare areas with the hottest spot at this zoom · pending partners add no heat
+        Colours compare areas with the hottest spot at this zoom<template v-if="!years.isPast">
+          · pending partners add no heat</template
+        >
       </template>
     </p>
   </div>

@@ -3,10 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import CompareView from '@/components/recommendations/CompareView.vue'
 import DraftDialog from '@/components/recommendations/DraftDialog.vue'
 import PlaceDialog from '@/components/recommendations/PlaceDialog.vue'
+import PlacementHistory from '@/components/recommendations/PlacementHistory.vue'
 import RankingTable from '@/components/recommendations/RankingTable.vue'
 import StudentQueue from '@/components/recommendations/StudentQueue.vue'
 import WhyScoreCard from '@/components/recommendations/WhyScoreCard.vue'
 import { useRecommendationsStore } from '@/stores/recommendations'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import {
   ALGORITHM_LABELS,
   ALGORITHMS,
@@ -17,10 +19,12 @@ import { LEVEL_LABELS } from '@/types/skills'
 
 /** /coordinator/recommendations and /admin/recommendations. Advisory: placing is always explicit. */
 const store = useRecommendationsStore()
+/** A past school year shows who was placed where instead. */
+const years = useViewedYearStore()
 
 onMounted(() => {
   store.$reset()
-  void store.loadStudents()
+  if (!years.isPast) void store.loadStudents()
 })
 
 const views: { key: RecommendationView; label: string }[] = [
@@ -45,7 +49,8 @@ async function openDraft(algorithm?: DraftAlgorithm): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <PlacementHistory v-if="years.isPast" />
+  <div v-else class="space-y-5">
     <!-- Header -->
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="max-w-3xl">

@@ -10,7 +10,9 @@ use App\Enums\WeeklyReportStatus;
 use App\Models\Deployment;
 use App\Models\User;
 use App\Models\WeeklyReport;
+use App\Support\SelectedSchoolYear;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,12 +33,97 @@ class DashboardService
      */
     public function for(User $user): array
     {
+        $past = SelectedSchoolYear::past();
+        if ($past !== null) {
+            return $this->pastYear($user, $past);
+        }
+
         return match ($user->role) {
             UserRole::Admin, UserRole::Dean => $this->admin($user),
             UserRole::Coordinator => $this->coordinator($user),
             UserRole::Partner => $this->partner($user),
             UserRole::Student => $this->student($user),
         };
+    }
+
+    /**
+     * A past school year (admin, dean, coordinator): how it ended, for the students in scope.
+     * "Placed" students had a placement that wasn't withdrawn.
+     *
+     * @return array<string, mixed>
+     */
+    private function pastYear(User $user, int $ayStart): array
+    {
+        $scope = $user->programScope();
+        $deployments = fn (): QueryBuilder => DB::table('deployments as d')
+            ->join('students as s', 's.id', '=', 'd.student_id')
+            ->join('users as u', 'u.id', '=', 's.user_id')
+            ->join('industry_partners as ip', 'ip.id', '=', 'd.industry_partner_id')
+            ->leftJoin('evaluations as e', fn (JoinClause $j) => $j->on('e.deployment_id', '=', 'd.id')
+                ->where('e.type', '=', EvaluationType::Final->value)->where('e.status', '=', 'reviewed'))
+            ->whereIn('d.id', $this->monitoring->inYear($user)->select('deployments.id'));
+        $counts = "count(distinct d.student_id) filter (where d.status <> 'withdrawn') as placed, "
+            ."count(*) filter (where d.status in ('completed', 'closed')) as finished, "
+            ."count(*) filter (where d.status = 'active') as ongoing, "
+            ."count(*) filter (where d.status = 'withdrawn') as withdrawn, avg(e.final_rating) as avg_final";
+        $rating = fn (object $r) => $r->avg_final === null ? null : round((float) $r->avg_final, 2);
+
+        $students = DB::table('students as s')->join('users as u', 'u.id', '=', 's.user_id')
+            ->where('u.role', UserRole::Student->value)
+            ->whereIn('u.status', [UserStatus::Active->value, UserStatus::Inactive->value])
+            ->when($scope !== null, fn (QueryBuilder $q) => $q->whereIn('u.program_id', $scope))
+            ->tap(fn (QueryBuilder $q) => SelectedSchoolYear::limitStudents($q, $ayStart, 's'))
+            ->groupBy('u.program_id')->selectRaw('u.program_id, count(*) as n')->pluck('n', 'program_id');
+
+        $total = $deployments()
+            ->selectRaw($counts.", count(distinct d.industry_partner_id) filter (where d.status <> 'withdrawn') as partners")
+            ->first();
+
+        $byPartner = $deployments()->where('d.status', '<>', 'withdrawn')
+            ->groupBy('ip.user_id', 'ip.company_name', 'ip.city')
+            ->selectRaw('ip.user_id, ip.company_name as company, ip.city, count(*) as interns, avg(e.final_rating) as avg_final')
+            ->orderByDesc('interns')->orderBy('ip.company_name')
+            ->limit(10)
+            ->get()
+            ->map(fn (object $r) => [
+                'id' => $r->user_id,
+                'company' => $r->company,
+                'city' => $r->city,
+                'interns' => (int) $r->interns,
+                'avg_final_rating' => $rating($r),
+            ])->all();
+
+        $byProgramId = $deployments()->groupBy('u.program_id')->selectRaw("u.program_id, {$counts}")->get()->keyBy('program_id');
+        $byProgram = DB::table('programs')->whereIn('id', $students->keys())->orderBy('code')->get(['id', 'code', 'name'])
+            ->map(function (object $p) use ($students, $byProgramId, $rating) {
+                $r = $byProgramId->get($p->id);
+
+                return [
+                    'code' => $p->code,
+                    'name' => $p->name,
+                    'students' => (int) $students[$p->id],
+                    'placed' => (int) ($r->placed ?? 0),
+                    'finished' => (int) ($r->finished ?? 0),
+                    'avg_final_rating' => $r ? $rating($r) : null,
+                ];
+            })->all();
+
+        return [
+            'role' => $user->role->value,
+            'past_year' => SelectedSchoolYear::label($ayStart),
+            'stats' => [
+                'students' => (int) $students->sum(),
+                'placed' => (int) $total->placed,
+                'finished' => (int) $total->finished,
+                'ongoing' => (int) $total->ongoing,
+                'withdrawn' => (int) $total->withdrawn,
+                'partners' => (int) $total->partners,
+                'avg_final_rating' => $rating($total),
+                'avg_final_descriptor' => EvaluationService::descriptor($rating($total)),
+            ],
+            'by_partner' => $byPartner,
+            'by_program' => $byProgram,
+        ];
     }
 
     /**
@@ -48,7 +135,7 @@ class DashboardService
     private function admin(User $user): array
     {
         $scope = $user->programScope();
-        $scopeIds = $this->monitoring->inScope($user)->select('deployments.id');
+        $scopeIds = $this->monitoring->inYear($user)->select('deployments.id');
 
         $partnersByStatus = DB::table('users')->where('role', UserRole::Partner->value)
             ->groupBy('status')->selectRaw('status, count(*) as n')->pluck('n', 'status');
@@ -115,14 +202,14 @@ class DashboardService
     private function coordinator(User $user): array
     {
         $programId = $user->program_id ?? 0;
-        $scopeIds = $this->monitoring->inScope($user)->select('deployments.id');
+        $scopeIds = $this->monitoring->inYear($user)->select('deployments.id');
 
         $pending = DB::table('users')->where('role', UserRole::Student->value)
             ->where('status', UserStatus::Pending->value)->where('program_id', $programId)->count();
 
         $openSlots = (int) $this->activePartners()->sum(DB::raw(self::OPEN_SLOTS_SQL));
 
-        $overdueByPartner = $this->monitoring->whereOverdue($this->monitoring->inScope($user))
+        $overdueByPartner = $this->monitoring->whereOverdue($this->monitoring->inYear($user))
             ->pluck('industry_partner_id')->countBy();
 
         $unplaced = DB::table('students as s')->join('users as u', 'u.id', '=', 's.user_id')

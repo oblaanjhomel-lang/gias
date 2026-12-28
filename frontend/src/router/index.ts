@@ -11,6 +11,8 @@ declare module 'vue-router' {
     title?: string
     /** Page fills the content area: no padding, fixed viewport height (the map). */
     fullBleed?: boolean
+    /** Not about one school year's students: the same whichever year is being viewed. */
+    everyYear?: boolean
   }
 }
 
@@ -69,7 +71,7 @@ const router = createRouter({
           path: 'admin/accounts',
           name: 'admin-accounts',
           component: () => import('@/views/AccountsPage.vue'),
-          meta: { roles: ['admin'], title: 'User accounts' },
+          meta: { roles: ['admin'], title: 'User accounts', everyYear: true },
         },
         {
           path: 'admin/approvals',
@@ -151,13 +153,13 @@ const router = createRouter({
           path: 'admin/skills',
           name: 'admin-skills',
           component: () => import('@/views/SkillsAdminPage.vue'),
-          meta: { roles: ['admin'], title: 'Matching settings' },
+          meta: { roles: ['admin'], title: 'Matching settings', everyYear: true },
         },
         {
           path: 'admin/school-year',
           name: 'admin-school-year',
           component: () => import('@/views/SchoolYearPage.vue'),
-          meta: { roles: ['admin'], title: 'School year' },
+          meta: { roles: ['admin'], title: 'School year', everyYear: true },
         },
         {
           path: 'partner/skills',
@@ -268,7 +270,7 @@ const router = createRouter({
           path: 'dean/accounts',
           name: 'dean-accounts',
           component: () => import('@/views/AccountsPage.vue'),
-          meta: { roles: ['dean'], title: 'User accounts' },
+          meta: { roles: ['dean'], title: 'User accounts', everyYear: true },
         },
         {
           path: 'dean/approvals',
@@ -292,13 +294,13 @@ const router = createRouter({
           path: 'dean/skills',
           name: 'dean-skills',
           component: () => import('@/views/SkillsAdminPage.vue'),
-          meta: { roles: ['dean'], title: 'Matching settings' },
+          meta: { roles: ['dean'], title: 'Matching settings', everyYear: true },
         },
         {
           path: 'dean/school-year',
           name: 'dean-school-year',
           component: () => import('@/views/SchoolYearPage.vue'),
-          meta: { roles: ['dean'], title: 'School year' },
+          meta: { roles: ['dean'], title: 'School year', everyYear: true },
         },
         {
           path: 'dean/assessments',
@@ -329,7 +331,7 @@ const router = createRouter({
           path: 'notifications',
           name: 'notifications',
           component: () => import('@/views/NotificationsPage.vue'),
-          meta: { title: 'Notifications' },
+          meta: { title: 'Notifications', everyYear: true },
         },
         {
           path: 'student/evaluation',

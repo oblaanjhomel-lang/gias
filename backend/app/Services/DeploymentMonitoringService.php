@@ -11,6 +11,7 @@ use App\Events\DeploymentCompleted;
 use App\Models\Deployment;
 use App\Models\User;
 use App\Models\WeeklyReport;
+use App\Support\SelectedSchoolYear;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -126,7 +127,7 @@ class DeploymentMonitoringService
         $search = trim($filters['search'] ?? '');
         $like = '%'.addcslashes($search, '%_\\').'%';
 
-        $query = $this->withProgress($this->inScope($viewer))
+        $query = $this->withProgress($this->inYear($viewer))
             ->with(['student.user.program', 'industryPartner'])
             ->when($isAdmin && ($filters['program_id'] ?? null), fn (Builder $q) => $q->whereHas(
                 'student.user', fn (Builder $u) => $u->where('program_id', (int) $filters['program_id']),
@@ -160,7 +161,7 @@ class DeploymentMonitoringService
 
         $page->getCollection()->each(fn (Deployment $d) => $d->setAttribute('progress', $this->progress($d)));
 
-        return ['deployments' => $page, 'scope_total' => $this->inScope($viewer)->count()];
+        return ['deployments' => $page, 'scope_total' => $this->inYear($viewer)->count()];
     }
 
     /**
@@ -184,20 +185,20 @@ class DeploymentMonitoringService
      */
     public function summary(User $viewer): array
     {
-        $active = $this->withProgress($this->inScope($viewer)->where('status', DeploymentStatus::Active))
+        $active = $this->withProgress($this->inYear($viewer)->where('status', DeploymentStatus::Active))
             ->with('student.user.program')
             ->get();
         $percents = $active->map(fn (Deployment $d) => $this->progress($d)['percent']);
 
         return [
             'active' => $active->count(),
-            'overdue' => $this->whereOverdue($this->inScope($viewer))->count(),
-            'completed' => $this->inScope($viewer)->where('status', DeploymentStatus::Completed)->count(),
-            'closed' => $this->inScope($viewer)->where('status', DeploymentStatus::Closed)->count(),
-            'withdrawn' => $this->inScope($viewer)->where('status', DeploymentStatus::Withdrawn)->count(),
+            'overdue' => $this->whereOverdue($this->inYear($viewer))->count(),
+            'completed' => $this->inYear($viewer)->where('status', DeploymentStatus::Completed)->count(),
+            'closed' => $this->inYear($viewer)->where('status', DeploymentStatus::Closed)->count(),
+            'withdrawn' => $this->inYear($viewer)->where('status', DeploymentStatus::Withdrawn)->count(),
             'reports_awaiting_signature' => WeeklyReport::query()
                 ->where('status', WeeklyReportStatus::Submitted)
-                ->whereIn('deployment_id', $this->inScope($viewer)->select('deployments.id'))
+                ->whereIn('deployment_id', $this->inYear($viewer)->select('deployments.id'))
                 ->count(),
             'average_percent' => $percents->isEmpty() ? null : round($percents->avg(), 1),
         ];
@@ -345,7 +346,7 @@ class DeploymentMonitoringService
 
     /**
      * Deployments of students the viewer may monitor (admin: all; dean: own institute;
-     * coordinator: own program). Shared with the evaluation services.
+     * coordinator: own program), whatever the school year.
      *
      * @return Builder<Deployment>
      */
@@ -357,6 +358,16 @@ class DeploymentMonitoringService
             'student.user',
             fn (Builder $u) => $u->whereIn('program_id', $scope),
         ));
+    }
+
+    /**
+     * inScope(), limited to the school year being viewed. Shared with the dashboard and evaluations.
+     *
+     * @return Builder<Deployment>
+     */
+    public function inYear(User $viewer): Builder
+    {
+        return $this->inScope($viewer)->tap(fn (Builder $q) => SelectedSchoolYear::limitDeployments($q));
     }
 
     /**

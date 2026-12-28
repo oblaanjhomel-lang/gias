@@ -6,12 +6,15 @@ import StatusPill from '@/components/StatusPill.vue'
 import { errorMessage } from '@/lib/apiErrors'
 import { formatDate } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import type { PartnerDetail } from '@/types/accounts'
 
 /** /{role}/partners/:id, opened from a company name on the GIS map. The API decides what each role sees. */
 const props = defineProps<{ partnerId: number }>()
 
 const auth = useAuthStore()
+/** In a past school year the page shows that year's interns. */
+const years = useViewedYearStore()
 const partner = ref<PartnerDetail | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -40,7 +43,9 @@ const filledPercent = computed(() => {
 })
 /** Interns placed here from programs this dean or coordinator doesn't handle. */
 const otherInterns = computed(() =>
-  partner.value?.interns ? partner.value.filled - partner.value.interns.length : 0,
+  partner.value?.interns
+    ? partner.value.filled - partner.value.interns.filter((i) => i.status !== 'withdrawn').length
+    : 0,
 )
 
 const card = 'rounded-[10px] border border-ink/10 bg-white p-5'
@@ -82,7 +87,15 @@ const link =
       </header>
 
       <div class="grid gap-5 lg:grid-cols-2">
-        <section :class="card" aria-labelledby="partner-slots">
+        <section v-if="years.isPast" :class="card" aria-labelledby="partner-hosted">
+          <h2 id="partner-hosted" :class="heading">Interns hosted</h2>
+          <p class="mt-2 font-mono text-3xl font-medium text-brand">{{ partner.filled }}</p>
+          <p class="mt-1 text-sm text-ink/70">
+            {{ auth.role === 'admin' ? 'from every program' : 'from the programs you handle' }}, in
+            {{ years.pastLabel }}
+          </p>
+        </section>
+        <section v-else :class="card" aria-labelledby="partner-slots">
           <h2 id="partner-slots" :class="heading">Intern slots</h2>
           <dl class="mt-3 grid grid-cols-3 gap-2">
             <div class="rounded-md bg-canvas px-3 py-2.5">
@@ -163,9 +176,14 @@ const link =
       </section>
 
       <section v-if="partner.interns" :class="card" aria-labelledby="partner-interns">
-        <h2 id="partner-interns" :class="heading">Current interns</h2>
+        <h2 id="partner-interns" :class="heading">
+          {{ years.isPast ? `Interns in ${years.pastLabel}` : 'Current interns' }}
+        </h2>
         <p v-if="!partner.interns.length" class="mt-2 text-sm text-ink/70">
-          {{ otherInterns ? 'None of your students are here now.' : 'No interns here now.' }}
+          <template v-if="years.isPast">None of your students were placed here.</template>
+          <template v-else>{{
+            otherInterns ? 'None of your students are here now.' : 'No interns here now.'
+          }}</template>
         </p>
         <div v-else class="mt-2 overflow-x-auto">
           <table class="w-full text-left text-sm" aria-labelledby="partner-interns">
@@ -174,6 +192,7 @@ const link =
                 <th scope="col" class="py-2 pr-4 font-medium">Name</th>
                 <th scope="col" class="py-2 pr-4 font-medium">Program</th>
                 <th scope="col" class="py-2 pr-4 font-medium">Started</th>
+                <th v-if="years.isPast" scope="col" class="py-2 font-medium">Status</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-ink/10">
@@ -181,6 +200,9 @@ const link =
                 <td class="py-2.5 pr-4 font-medium text-ink">{{ intern.name }}</td>
                 <td class="py-2.5 pr-4 font-mono text-xs text-ink">{{ intern.program ?? '—' }}</td>
                 <td class="py-2.5 pr-4 text-ink/75">{{ formatDate(intern.start_date) }}</td>
+                <td v-if="years.isPast" class="py-2.5 text-ink/75 capitalize">
+                  {{ intern.status }}
+                </td>
               </tr>
             </tbody>
           </table>

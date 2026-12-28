@@ -42,6 +42,14 @@ In All deployments, open the intern. If hours are short or the final evaluation 
 - Reopen a closed deployment with a reason (10–500 characters). The partner sees it again until it closes; the Admins are notified.
 - On a reopened deployment, Close now works when every closing condition holds, and signed reports can be unlocked for correction with a note.
 
+**See a past school year**
+1. Pick the year in the school year dropdown at the top of any page (e.g. AY 2025–2026).
+2. Every page about students and their OJT then shows that year for your institute: Dashboard, GIS map and partner pages (who hosted interns), approvals (that year's students), Recommendations (who was placed where, and how), skills test results, deployments with their reports and DTR, evaluations, and Analytics with its reports.
+3. Past years are view only: open, search and export, but no changes. Press "Back to AY …" in the yellow bar to return to the current school year.
+A placement that runs into the next school year appears in both years. The assistant answers about current data.
+
+User accounts, Matching settings and School year are the same for every year.
+
 **Export data**
 Evaluations has a CSV export; Analytics has deployment, partner, program and algorithm reports; Matching settings exports placements and feedback. Student data covers your institute only.
 

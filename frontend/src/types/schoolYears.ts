@@ -1,6 +1,13 @@
 // Mirrors backend SchoolYearOverviewResource (GET/POST /api/admin/school-years).
 import type { AcademicTerm } from '@/types/analytics'
 
+/** One year of the top bar's dropdown (GET /api/school-year-options). */
+export interface SchoolYearOption {
+  ay_start: number
+  label: string
+  is_current: boolean
+}
+
 export interface SchoolYearStudents {
   total: number
   active: number

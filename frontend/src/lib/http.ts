@@ -28,6 +28,22 @@ export function onUnauthorized(handler: () => void): void {
   unauthorizedHandler = handler
 }
 
+let schoolYearGetter: (() => number | null) | null = null
+
+/**
+ * Registered once in main.ts: the past school year being viewed, sent with every request.
+ * Pages that are the same for every year ignore it (backend ApplySchoolYear middleware).
+ */
+export function onSchoolYear(getter: () => number | null): void {
+  schoolYearGetter = getter
+}
+
+http.interceptors.request.use((config) => {
+  const past = schoolYearGetter?.() ?? null
+  if (past !== null) config.headers.set('X-School-Year', String(past))
+  return config
+})
+
 http.interceptors.response.use(
   (response) => response,
   async (error: unknown) => {

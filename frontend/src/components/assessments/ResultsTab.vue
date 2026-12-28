@@ -5,6 +5,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { errorMessage } from '@/lib/apiErrors'
 import { formatDate } from '@/lib/format'
 import { useAssessmentsStore } from '@/stores/assessments'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import {
   LEVEL_LABELS,
   type AttemptReview,
@@ -14,6 +15,7 @@ import {
 
 /** Results per student; review an attempt (answers visible to coordinators) or reset it. */
 const store = useAssessmentsStore()
+const years = useViewedYearStore()
 
 const notAssessedOnly = ref(false)
 const review = ref<AttemptReview | null>(null)
@@ -172,7 +174,7 @@ const smallButton =
                   View
                 </button>
                 <button
-                  v-if="row.attempt && row.status !== 'voided'"
+                  v-if="row.attempt && row.status !== 'voided' && !years.isPast"
                   type="button"
                   :class="[
                     smallButton,

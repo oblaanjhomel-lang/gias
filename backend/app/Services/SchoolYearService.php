@@ -9,8 +9,10 @@ use App\Models\SchoolYear;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\AcademicTerm;
+use App\Support\SelectedSchoolYear;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -53,6 +55,31 @@ class SchoolYearService
             'years' => SchoolYear::query()->orderByDesc('ay_start')->get()
                 ->map(fn (SchoolYear $y) => $this->yearRow($y, $counts))->all(),
         ];
+    }
+
+    /**
+     * The school years to choose from in the top bar, newest first: the current one, and every
+     * earlier one the admin set or that has placements.
+     *
+     * @return SupportCollection<int, array{ay_start: int, label: string, is_current: bool}>
+     */
+    public function options(): SupportCollection
+    {
+        $current = SelectedSchoolYear::currentAyStart();
+
+        return Deployment::query()->selectRaw("distinct date_trunc('month', start_date)::date as month")->toBase()->pluck('month')
+            ->map(fn (string $month) => AcademicTerm::forDate($month)->ayStart)
+            ->merge(SchoolYear::query()->pluck('ay_start'))
+            ->push($current)
+            ->unique()
+            ->filter(fn (int $ayStart) => $ayStart <= $current)
+            ->sortDesc()
+            ->values()
+            ->map(fn (int $ayStart) => [
+                'ay_start' => $ayStart,
+                'label' => SelectedSchoolYear::label($ayStart),
+                'is_current' => $ayStart === $current,
+            ]);
     }
 
     /**

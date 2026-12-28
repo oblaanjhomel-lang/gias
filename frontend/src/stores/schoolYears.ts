@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import * as schoolYearsApi from '@/api/schoolYears'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import { useAnalyticsStore } from '@/stores/analytics'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import type { SchoolYearOverview } from '@/types/schoolYears'
 
 /** Admin: school years and starting a new one. */
@@ -35,7 +36,8 @@ export const useSchoolYearsStore = defineStore('schoolYears', {
         this.overview = await schoolYearsApi.start(ayStart)
         const r = this.overview.result
         this.notice = `${this.overview.current?.label} started. ${r?.archived ?? 0} students from earlier years were archived, ${r?.carried ?? 0} stay until their placement ends, and ${r?.moved_pending ?? 0} pending registrations moved to the new year.`
-        await useAnalyticsStore().reloadTerms() // the header's "AY … · Semester"
+        // The header's "AY … · Semester" and school year dropdown
+        await Promise.all([useAnalyticsStore().reloadTerms(), useViewedYearStore().load()])
         return null
       } catch (e) {
         return validationErrors(e)?.ay_start ?? errorMessage(e, 'Could not start the school year.')

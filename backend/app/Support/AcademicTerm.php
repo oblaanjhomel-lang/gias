@@ -58,6 +58,16 @@ final readonly class AcademicTerm
         return self::make((int) $m[1], (int) $m[3]);
     }
 
+    /**
+     * The terms of one academic year, first to last.
+     *
+     * @return list<self>
+     */
+    public static function ofYear(int $ayStart): array
+    {
+        return array_map(fn (int $number) => self::make($ayStart, $number), array_keys(self::terms()));
+    }
+
     public static function isValidKey(string $key): bool
     {
         try {

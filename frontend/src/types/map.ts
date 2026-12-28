@@ -1,9 +1,13 @@
 // Mirrors backend MapService / MapController / NearbyPartnerResource / UnlocatedPartnerResource.
 import type { GeocodeStatus, Province, Status } from '@/types/accounts'
 
-export type Saturation = 'open' | 'near' | 'full' | 'pending'
+/** `past`: hosted interns in the past school year being viewed. */
+export type Saturation = 'open' | 'near' | 'full' | 'pending' | 'past'
 
-export const SATURATIONS: Saturation[] = ['open', 'near', 'full', 'pending']
+/** The ones the legend filters by. */
+export type LegendSaturation = Exclude<Saturation, 'past'>
+
+export const SATURATIONS: LegendSaturation[] = ['open', 'near', 'full', 'pending']
 
 export interface LatLng {
   lat: number
@@ -62,13 +66,14 @@ export interface MapSummary {
   interns_deployed: number
   open_slots: number
   provinces: ProvinceSummary[]
+  /** null for a past school year. */
   coverage: {
     radius_km: number
     students_unplaced: number
     within_radius: number
     /** null when there are no unplaced students. */
     percent: number | null
-  }
+  } | null
 }
 
 export interface UnlocatedPartner {

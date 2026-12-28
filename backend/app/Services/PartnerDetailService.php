@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\DeploymentStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Deployment;
@@ -9,6 +10,7 @@ use App\Models\IndustryPartner;
 use App\Models\Program;
 use App\Models\Skill;
 use App\Models\User;
+use App\Support\SelectedSchoolYear;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -17,9 +19,11 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 /**
  * One Industry Partner's details page, opened from the GIS map. Same visibility as the map:
  *  - admin, dean: any partner
- *  - coordinator: active partners
+ *  - coordinator: active partners (in a past school year: any partner that hosted their students that year)
  *  - student: active partners; no contacts, address, needed skills or interns
  *  - partner: only their own
+ * In a past school year the interns are that year's, with how each placement ended, and
+ * `filled` counts only the viewer's own students.
  * Named interns are the viewer's own students (User::programScope()); a partner sees all of theirs.
  */
 class PartnerDetailService
@@ -31,9 +35,15 @@ class PartnerDetailService
     {
         $this->ensureVisible($viewer, $partnerUser);
 
+        $past = SelectedSchoolYear::past();
+        $scope = $viewer->programScope();
         $partner = $partnerUser->industryPartner()
             ->with(['user', 'programs' => fn ($q) => $q->orderBy('code')])
-            ->withCount('activeDeployments as filled')
+            ->withCount($past === null
+                ? 'activeDeployments as filled'
+                : ['deployments as filled' => fn (Builder $q) => $q->where('status', '<>', DeploymentStatus::Withdrawn)
+                    ->tap(fn (Builder $q) => SelectedSchoolYear::limitDeploymentsTo($q, $past))
+                    ->when($scope !== null, fn (Builder $q) => $q->whereHas('student.user', fn (Builder $u) => $u->whereIn('program_id', $scope)))])
             ->firstOrFail();
         $full = $viewer->role !== UserRole::Student;
 
@@ -42,7 +52,7 @@ class PartnerDetailService
             'filled' => (int) $partner->filled,
             'full' => $full,
             'programs' => $this->programs($partner, $full),
-            'interns' => $full ? $this->interns($viewer, $partner) : [],
+            'interns' => $full ? $this->interns($viewer, $partner, $past) : [],
         ];
     }
 
@@ -50,6 +60,15 @@ class PartnerDetailService
     {
         if ($viewer->role === UserRole::Partner && ! $viewer->is($partnerUser)) {
             throw new AccessDeniedHttpException('You can only view your own company.');
+        }
+
+        $past = SelectedSchoolYear::past();
+        $scope = $viewer->programScope();
+        if ($past !== null && ($partnerUser->industryPartner?->deployments()
+            ->tap(fn ($q) => SelectedSchoolYear::limitDeploymentsTo($q, $past))
+            ->when($scope !== null, fn (Builder $q) => $q->whereHas('student.user', fn (Builder $u) => $u->whereIn('program_id', $scope)))
+            ->exists() ?? false)) {
+            return;
         }
 
         $activeOnly = in_array($viewer->role, [UserRole::Coordinator, UserRole::Student], true);
@@ -81,15 +100,16 @@ class PartnerDetailService
     }
 
     /**
-     * Current interns the viewer works with.
+     * Interns the viewer works with: the current ones, or everyone placed here in a past school year.
      *
-     * @return list<array{id: int, name: string, program: string|null, start_date: string}>
+     * @return list<array{id: int, name: string, program: string|null, start_date: string, status: string}>
      */
-    private function interns(User $viewer, IndustryPartner $partner): array
+    private function interns(User $viewer, IndustryPartner $partner, ?int $past): array
     {
         $scope = $viewer->role === UserRole::Partner ? null : $viewer->programScope();
 
-        return $partner->activeDeployments()
+        return ($past === null ? $partner->activeDeployments() : $partner->deployments())
+            ->when($past !== null, fn ($q) => $q->tap(fn ($q) => SelectedSchoolYear::limitDeploymentsTo($q, $past)))
             ->with('student.user.program')
             ->when($scope !== null, fn (Builder $q) => $q
                 ->whereHas('student.user', fn (Builder $u) => $u->whereIn('program_id', $scope)))
@@ -100,6 +120,7 @@ class PartnerDetailService
                 'name' => $d->student->user->name,
                 'program' => $d->student->user->program?->code,
                 'start_date' => $d->start_date->toDateString(),
+                'status' => $d->status->value,
             ])->values()->all();
     }
 }

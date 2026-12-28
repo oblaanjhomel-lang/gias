@@ -89,12 +89,17 @@ export interface PartnerDetail {
   contact_person?: string
   contact_number?: string | null
   email?: string
-  /** Current interns the viewer works with; `filled` counts every program's. */
+  /**
+   * Interns the viewer works with: the current ones, or everyone placed here in the past school
+   * year being viewed. `filled` counts every program's; in a past
+   * year only the viewer's own students (not the withdrawn ones).
+   */
   interns?: {
     id: number
     name: string
     program: string | null
     start_date: string
+    status: 'active' | 'completed' | 'closed' | 'withdrawn'
   }[]
 }
 

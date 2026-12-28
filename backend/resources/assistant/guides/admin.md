@@ -54,6 +54,14 @@ In All deployments, open the intern. If hours are short or the final evaluation 
 3. Every student from earlier years is archived (set inactive: they can't sign in, and their placements, reports and evaluations stay on record for reports). Students still on an active placement stay until it is closed or withdrawn, then they're archived too. Pending registrations move into the new year.
 New registrations join the current school year, and coordinators only place the current year's students. The semester inside the year still follows the calendar (1st Semester Aug–Dec, 2nd Semester Jan–May, Midyear Jun–Jul).
 
+**See a past school year**
+1. Pick the year in the school year dropdown at the top of any page (e.g. AY 2025–2026).
+2. Every page about students and their OJT then shows that year: Dashboard, GIS map and partner pages (who hosted interns), approvals (that year's students), Recommendations (who was placed where, and how), skills test results, deployments with their reports and DTR, evaluations, and Analytics with its reports.
+3. Past years are view only: open, search and export, but no changes. Press "Back to AY …" in the yellow bar to return to the current school year.
+A placement that runs into the next school year appears in both years. The assistant answers about current data.
+
+User accounts, Matching settings and School year are the same for every year.
+
 **Export data**
 Evaluations has a CSV export; Analytics has deployment, partner, program and algorithm reports; Recommendations exports placements and feedback.
 
@@ -76,6 +84,7 @@ Evaluations has a CSV export; Analytics has deployment, partner, program and alg
 - /admin/recommendations
 - /admin/assessments
 - /admin/skills
+- /admin/school-year
 - /admin/monitoring
 - /admin/evaluations
 - /admin/analytics

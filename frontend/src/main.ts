@@ -5,8 +5,9 @@ import { createPinia } from 'pinia'
 
 import App from './App.vue'
 import router from './router'
-import { onUnauthorized } from './lib/http'
+import { onSchoolYear, onUnauthorized } from './lib/http'
 import { useAuthStore } from './stores/auth'
+import { useViewedYearStore } from './stores/viewedYear'
 
 const app = createApp(App)
 
@@ -21,5 +22,7 @@ onUnauthorized(() => {
     void router.push({ name: 'login', query: { redirect: current.fullPath } })
   }
 })
+
+onSchoolYear(() => useViewedYearStore().past)
 
 app.mount('#app')

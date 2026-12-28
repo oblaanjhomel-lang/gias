@@ -8,6 +8,7 @@ import ReportStatusPill from '@/components/monitoring/ReportStatusPill.vue'
 import { useDialog } from '@/composables/useDialog'
 import { formatDate, formatHours, formatMonth, formatPeriod } from '@/lib/format'
 import { useMonitoringStore } from '@/stores/monitoring'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import type { CloseCheck, StatusEventTrigger, WeeklyReport } from '@/types/monitoring'
 
 /**
@@ -18,6 +19,8 @@ defineProps<{ isAdmin: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const store = useMonitoringStore()
+/** A past school year is view only: no actions. */
+const years = useViewedYearStore()
 const uid = useId()
 const panel = ref<HTMLElement | null>(null)
 
@@ -29,7 +32,7 @@ const missing = computed(() => d.value?.progress.missing_hours ?? 0)
 const events = computed(() => d.value?.status_events ?? [])
 /** Signed reports may be unlocked only on a completed deployment that has been reopened. */
 const canUnlock = computed(
-  () => isCompleted.value && events.value.some((e) => e.type === 'reopened'),
+  () => !years.isPast && isCompleted.value && events.value.some((e) => e.type === 'reopened'),
 )
 
 // Revision R5: Overview | DTR tabs. The DTR tab shows one month (default: the latest reported).
@@ -382,7 +385,7 @@ const notice = 'rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 t
                 </span>
               </li>
             </ul>
-            <p class="mt-1 text-xs text-ink/70">
+            <p v-if="!years.isPast" class="mt-1 text-xs text-ink/70">
               It closes by itself when the last condition is met; “Close now” closes it when they
               all already hold.
             </p>
@@ -457,7 +460,7 @@ const notice = 'rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 t
 
         <!-- Actions -->
         <footer
-          v-if="d && tab === 'overview' && (isActive || isCompleted || isClosed)"
+          v-if="!years.isPast && d && tab === 'overview' && (isActive || isCompleted || isClosed)"
           class="space-y-3 border-t border-ink/10 bg-canvas/60 px-5 py-4"
         >
           <div

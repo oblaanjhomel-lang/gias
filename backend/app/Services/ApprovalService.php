@@ -9,6 +9,7 @@ use App\Events\RegistrationReturned;
 use App\Models\IndustryPartner;
 use App\Models\PartnerDocument;
 use App\Models\User;
+use App\Support\SelectedSchoolYear;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,8 @@ class ApprovalService
     }
 
     /**
+     * A past school year: its students. "approved" = everyone who was let in, archived since or not.
+     *
      * @param  array{status?: string|null, search?: string|null}  $filters
      * @return LengthAwarePaginator<int, User>
      */
@@ -48,10 +51,14 @@ class ApprovalService
     {
         $search = trim($filters['search'] ?? '');
         $like = $this->accounts->containsPattern($search);
+        $past = SelectedSchoolYear::past();
+        $status = $filters['status'] ?? ($past === null ? UserStatus::Pending->value : 'approved');
 
         return $this->studentsVisibleTo($actor)
             ->with(['student', 'program'])
-            ->where('status', $filters['status'] ?? UserStatus::Pending->value)
+            ->whereIn('status', $status === 'approved' ? [UserStatus::Active, UserStatus::Inactive] : [$status])
+            ->when($past !== null, fn (Builder $q) => $q
+                ->whereHas('student', fn (Builder $s) => SelectedSchoolYear::limitStudents($s, $past)))
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
                 ->whereLike('name', $like)
                 ->orWhereLike('email', $like)

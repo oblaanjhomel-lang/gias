@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import * as mapApi from '@/api/map'
 import * as programsApi from '@/api/programs'
 import { errorMessage } from '@/lib/apiErrors'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import type { Program } from '@/types/accounts'
 import type { Role } from '@/types/auth'
 import type {
@@ -21,6 +22,7 @@ import { SATURATIONS } from '@/types/map'
 
 /** Drops responses from superseded feature requests (fast filter clicks). */
 let latestFeatures = 0
+let latestSummary = 0
 
 export const useMapStore = defineStore('map', {
   state: () => ({
@@ -71,12 +73,13 @@ export const useMapStore = defineStore('map', {
 
     /**
      * Heat of each approved partner that matches the filters. Pending partners add none:
-     * they can't host interns yet.
+     * they can't host interns yet. In a past school year: every partner that hosted interns.
      */
     heatPoints: (state): HeatPoint[] =>
       state.features.flatMap(({ geometry, properties: p }) => {
         const weight = { partners: 1, interns: p.filled, open_slots: p.open }[state.heatMetric]
-        if (!geometry || p.status !== 'active' || weight <= 0) return []
+        const counts = p.status === 'active' || p.saturation === 'past'
+        if (!geometry || !counts || weight <= 0) return []
         const [lng, lat] = geometry.coordinates
         return [{ lat, lng, weight }]
       }),
@@ -104,7 +107,7 @@ export const useMapStore = defineStore('map', {
         if (adminLevel || role === 'coordinator') {
           tasks.push(this.fetchSummary(true), this.loadPrograms())
         }
-        if (adminLevel) tasks.push(this.fetchUnlocated(true))
+        if (adminLevel && !useViewedYearStore().isPast) tasks.push(this.fetchUnlocated(true))
         if (role === 'student') tasks.push(this.fetchNearby(true))
         await Promise.all(tasks)
       } catch (e) {
@@ -133,8 +136,10 @@ export const useMapStore = defineStore('map', {
     },
 
     async fetchSummary(rethrow = false): Promise<void> {
+      const request = ++latestSummary
       try {
-        this.summary = await mapApi.getSummary(this.radiusKm)
+        const summary = await mapApi.getSummary(this.radiusKm)
+        if (request === latestSummary) this.summary = summary
       } catch (e) {
         if (rethrow) throw e
       }

@@ -11,10 +11,12 @@ import { errorMessage } from '@/lib/apiErrors'
 import { plural } from '@/lib/format'
 import { useAnalyticsStore } from '@/stores/analytics'
 import { useAuthStore } from '@/stores/auth'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import { PROVINCES, type Program, type Province } from '@/types/accounts'
 import type { AnalyticsOverview, ReportFormat, ReportType } from '@/types/analytics'
 
 const store = useAnalyticsStore()
+const years = useViewedYearStore()
 const auth = useAuthStore()
 /** Admin, or a dean (limited to their institute). */
 const isAdmin = computed(() => auth.isAdminLevel)
@@ -212,7 +214,8 @@ const selectClass =
         <label for="filter-term" class="block text-[13px] font-medium text-ink">Term</label>
         <select id="filter-term" :class="selectClass" :value="termValue" @change="onTerm">
           <option v-for="term in store.terms" :key="term.key" :value="term.key">
-            {{ term.label }}{{ term.key === store.currentTerm?.key ? ' (current)' : '' }}
+            {{ term.label
+            }}{{ !years.isPast && term.key === store.currentTerm?.key ? ' (current)' : '' }}
           </option>
         </select>
       </div>
@@ -289,7 +292,7 @@ const selectClass =
           label="Active partners"
           :loading="skeleton"
           :value="data?.kpis.active_partners ?? '—'"
-          note="Approved Industry Partners"
+          :note="years.isPast ? 'Approved today' : 'Approved Industry Partners'"
         />
         <StatCard
           label="Partner utilization"
@@ -638,6 +641,6 @@ const selectClass =
       </ul>
     </section>
 
-    <AssistantUsageCard v-if="isAdmin" />
+    <AssistantUsageCard v-if="isAdmin && !years.isPast" />
   </div>
 </template>

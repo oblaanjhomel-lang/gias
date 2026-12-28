@@ -55,6 +55,12 @@ For a student-preference program: choose "Place by preference". Students who cho
 2. Add your rating (1–5) for OJT requirements and documentation, then Mark as reviewed. Or Return it to the partner with a note.
 You'll be warned if reviewing a final evaluation closes the deployment.
 
+**See a past school year**
+1. Pick the year in the school year dropdown at the top of any page (e.g. AY 2025–2026).
+2. Every page about students and their OJT then shows that year for your program: Dashboard, GIS map and partner pages (who hosted interns), approvals (that year's students), Recommendations (who was placed where, and how), skills test results, deployments with their reports and DTR, evaluations, and Analytics with its reports.
+3. Past years are view only: open, search and export, but no changes. Press "Back to AY …" in the yellow bar to return to the current school year.
+A placement that runs into the next school year appears in both years. The assistant answers about current data.
+
 ## Rules in plain words
 
 - **Own program only.** You can't see or act on other programs' students.
