@@ -6,7 +6,7 @@ You manage the students of your own program: approve their accounts, run their a
 
 - **Dashboard** (/coordinator): your program's numbers and what needs your attention.
 - **Student approvals** (/coordinator/approvals): new student registrations to approve or return.
-- **GIS map** (/coordinator/map): partners, their open slots and where your interns are.
+- **GIS map** (/coordinator/map): partners, their open slots and where your interns are. Switch Map view to **Heat map** to see where partners, deployed interns or open slots are concentrated. Click a pin, then the company name, to open that partner’s details page.
 - **Recommendations** (/coordinator/recommendations): suggested partners per student and placing students.
 - **Assessments** (/coordinator/assessments): your program's skills, the skills assessment, and students' results.
 - **Intern monitoring** (/coordinator/monitoring): every deployment's hours, reports, completion, closing and reopening.

@@ -2,11 +2,13 @@
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { LatLng, MapConfig, PartnerFeature } from '@/types/map'
+import type { HeatPoint, LatLng, MapConfig, PartnerFeature } from '@/types/map'
+import { HeatLayer } from './heatLayer'
 import {
   campusIcon,
   draftIcon,
   escapeHtml,
+  heatDotIcon,
   homeIcon,
   partnerIcon,
   partnerPopup,
@@ -20,8 +22,12 @@ const props = withDefaults(
   defineProps<{
     config: MapConfig
     features: PartnerFeature[]
+    /** Where partner details pages live, e.g. "/admin/partners". */
+    partnersPath: string
     /** Student's home (house icon). */
     home?: LatLng | null
+    /** Show a heat map of these points; null shows the normal pins. */
+    heat?: HeatPoint[] | null
     showCoverage?: boolean
     radiusKm?: number
     /** Partner ids whose markers can be dragged (edit mode). */
@@ -33,6 +39,7 @@ const props = withDefaults(
   }>(),
   {
     home: null,
+    heat: null,
     showCoverage: false,
     radiusKm: 25,
     draggableIds: () => [],
@@ -45,6 +52,8 @@ const emit = defineEmits<{
   /** An existing partner marker was dragged to a new spot. */
   markerMoved: [id: number, at: LatLng]
   place: [at: LatLng]
+  /** The company name in a popup was clicked. */
+  openPartner: [id: number]
   draftMoved: [at: LatLng]
 }>()
 
@@ -53,6 +62,7 @@ const container = ref<HTMLElement | null>(null)
 let map: L.Map | null = null
 const partnerLayer = L.layerGroup()
 const coverageLayer = L.layerGroup()
+const heatLayer = new HeatLayer()
 const markers = new Map<number, L.Marker>()
 let homeMarker: L.Marker | null = null
 let draftMarker: L.Marker | null = null
@@ -93,6 +103,7 @@ onMounted(() => {
   })
 
   renderPartners()
+  renderHeat()
   renderCoverage()
   renderHome()
   renderDraft()
@@ -116,6 +127,23 @@ function latLngOf(feature: PartnerFeature): L.LatLngExpression | null {
   return [lat, lng]
 }
 
+function iconFor(feature: PartnerFeature): L.DivIcon {
+  return props.heat ? heatDotIcon() : partnerIcon(feature.properties)
+}
+
+/** The company name is a real link (open in new tab works); a plain click stays inside the app. */
+function popupFor(feature: PartnerFeature, lat: number, lng: number): HTMLElement {
+  const content = document.createElement('div')
+  const href = `${props.partnersPath}/${feature.id}`
+  content.innerHTML = partnerPopup(feature.properties, lat, lng, href)
+  content.querySelector('a')?.addEventListener('click', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return
+    event.preventDefault()
+    emit('openPartner', feature.id)
+  })
+  return content
+}
+
 function renderPartners(): void {
   partnerLayer.clearLayers()
   markers.clear()
@@ -126,12 +154,12 @@ function renderPartners(): void {
     const [lng, lat] = feature.geometry!.coordinates
 
     const marker = L.marker(at, {
-      icon: partnerIcon(feature.properties),
+      icon: iconFor(feature),
       title: feature.properties.company_name,
       keyboard: true,
       riseOnHover: true,
       draggable: props.draggableIds.includes(feature.id),
-    }).bindPopup(partnerPopup(feature.properties, lat, lng), { maxWidth: 280 })
+    }).bindPopup(popupFor(feature, lat, lng), { maxWidth: 280 })
 
     marker.on('dragend', () => {
       const position = marker.getLatLng()
@@ -141,6 +169,13 @@ function renderPartners(): void {
     marker.addTo(partnerLayer)
     markers.set(feature.id, marker)
   }
+}
+
+function renderHeat(): void {
+  if (!map) return
+  heatLayer.setPoints(props.heat ?? [])
+  if (props.heat) heatLayer.addTo(map)
+  else heatLayer.remove()
 }
 
 function renderCoverage(): void {
@@ -230,6 +265,14 @@ watch(
     fitToData()
   },
 )
+watch(() => props.heat, renderHeat)
+watch(
+  () => props.heat !== null,
+  () => {
+    // Swap icons in place: an open popup or an unsaved drag stays as it is.
+    for (const feature of props.features) markers.get(feature.id)?.setIcon(iconFor(feature))
+  },
+)
 watch(() => [props.showCoverage, props.radiusKm], renderCoverage)
 watch(
   () => props.home,
@@ -273,6 +316,14 @@ function focusPartner(id: number): void {
   setTimeout(open, 800) // flyTo to the current view may not fire moveend
 }
 
+/** Start at a partner with its popup open (arriving from a "View on map" link). */
+function showPartner(id: number): void {
+  const marker = markers.get(id)
+  if (!map || !marker) return
+  map.setView(marker.getLatLng(), 14, { animate: false })
+  marker.openPopup()
+}
+
 /** Put a dragged marker back where its saved location is (Undo). */
 function resetMarker(id: number): void {
   const feature = props.features.find((f) => f.id === id)
@@ -285,7 +336,7 @@ function focusPoint(at: LatLng): void {
   map?.flyTo([at.lat, at.lng], Math.max(map.getZoom(), 13), { duration: 0.6 })
 }
 
-defineExpose({ focusPartner, resetMarker, focusPoint })
+defineExpose({ focusPartner, showPartner, resetMarker, focusPoint })
 </script>
 
 <template>

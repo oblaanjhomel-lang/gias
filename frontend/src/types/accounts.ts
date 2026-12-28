@@ -65,6 +65,39 @@ export interface IndustryPartner {
   created_at: string
 }
 
+/** Mirrors backend PartnerDetailResource. Optional fields are not sent to students. */
+export interface PartnerDetail {
+  /** The partner's USER id. */
+  id: number
+  company_name: string
+  status: Status
+  city: string
+  province: Province
+  /** Has a pin on the map. */
+  located: boolean
+  intern_slots: number
+  filled: number
+  open: number
+  programs: {
+    id: number
+    code: string
+    name: string
+    /** importance: 1 preferred, 2 required. */
+    skills?: { name: string; importance: number }[]
+  }[]
+  address?: string
+  contact_person?: string
+  contact_number?: string | null
+  email?: string
+  /** Current interns the viewer works with; `filled` counts every program's. */
+  interns?: {
+    id: number
+    name: string
+    program: string | null
+    start_date: string
+  }[]
+}
+
 export interface PaginationMeta {
   current_page: number
   last_page: number

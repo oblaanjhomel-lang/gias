@@ -240,6 +240,10 @@ const geocodeNotes: Record<GeocodeStatus, { text: string; class: string }> = {
 const staffRows = computed<(Dean | Coordinator)[]>(() =>
   store.tab === 'deans' ? store.deans : store.coordinators,
 )
+/** The map shows approved and pending partners that have a location. */
+const isOnMap = (row: IndustryPartner) =>
+  row.latitude !== null && (row.status === 'active' || row.status === 'pending')
+
 const rows = computed(() => (isPartners.value ? store.partners : staffRows.value))
 const columnCount = 5
 
@@ -506,6 +510,14 @@ const actionButton =
                     <p class="text-xs" :class="geocodeNotes[row.geocode_status].class">
                       {{ geocodeNotes[row.geocode_status].text }}
                     </p>
+                    <RouterLink
+                      v-if="isOnMap(row)"
+                      :to="{ path: `${auth.homeRoute}/map`, query: { partner: row.id } }"
+                      :aria-label="`View ${row.company_name} on map`"
+                      class="mt-0.5 inline-block rounded text-xs font-medium text-brand underline underline-offset-2 hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    >
+                      View on map
+                    </RouterLink>
                   </td>
                   <td class="px-5 py-3.5 font-mono text-ink">{{ row.intern_slots }}</td>
                   <td class="px-5 py-3.5"><StatusPill :status="row.status" /></td>

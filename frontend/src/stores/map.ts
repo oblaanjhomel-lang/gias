@@ -5,10 +5,13 @@ import { errorMessage } from '@/lib/apiErrors'
 import type { Program } from '@/types/accounts'
 import type { Role } from '@/types/auth'
 import type {
+  HeatMetric,
+  HeatPoint,
   LatLng,
   MapConfig,
   MapFilters,
   MapSummary,
+  MapView,
   NearbyPartner,
   PartnerFeature,
   Saturation,
@@ -33,6 +36,8 @@ export const useMapStore = defineStore('map', {
     home: null as LatLng | null,
 
     filters: { programId: null, province: '', saturation: [...SATURATIONS] } as MapFilters,
+    view: 'pins' as MapView,
+    heatMetric: 'partners' as HeatMetric,
     showCoverage: false,
     radiusKm: 25,
 
@@ -63,6 +68,18 @@ export const useMapStore = defineStore('map', {
             b.properties.filled - a.properties.filled ||
             a.properties.company_name.localeCompare(b.properties.company_name),
         ),
+
+    /**
+     * Heat of each approved partner that matches the filters. Pending partners add none:
+     * they can't host interns yet.
+     */
+    heatPoints: (state): HeatPoint[] =>
+      state.features.flatMap(({ geometry, properties: p }) => {
+        const weight = { partners: 1, interns: p.filled, open_slots: p.open }[state.heatMetric]
+        if (!geometry || p.status !== 'active' || weight <= 0) return []
+        const [lng, lat] = geometry.coordinates
+        return [{ lat, lng, weight }]
+      }),
   },
 
   actions: {

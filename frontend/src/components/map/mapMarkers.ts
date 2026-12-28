@@ -35,6 +35,17 @@ export function partnerIcon(p: PartnerProperties): L.DivIcon {
   })
 }
 
+/** Small neutral dot over the heat map: still opens the partner's details. */
+export function heatDotIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'gias-marker',
+    html: '<span class="gias-heat-dot"></span>',
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
+    popupAnchor: [0, -6],
+  })
+}
+
 export function campusIcon(): L.DivIcon {
   return L.divIcon({
     className: 'gias-marker',
@@ -67,8 +78,8 @@ export function draftIcon(): L.DivIcon {
   })
 }
 
-/** Popup HTML. Every value is escaped: names and addresses are user input. */
-export function partnerPopup(p: PartnerProperties, lat: number, lng: number): string {
+/** Popup HTML; the company name links to `href`. Every value is escaped: names and addresses are user input. */
+export function partnerPopup(p: PartnerProperties, lat: number, lng: number, href: string): string {
   const percent =
     p.intern_slots > 0 ? Math.min(100, Math.round((p.filled / p.intern_slots) * 100)) : 100
   const style = SATURATION_STYLE[p.saturation]
@@ -93,7 +104,9 @@ export function partnerPopup(p: PartnerProperties, lat: number, lng: number): st
 
   return `
     <div class="gias-popup">
-      <div class="gias-popup__title">${escapeHtml(p.company_name)}</div>
+      <div class="gias-popup__title">
+        <a class="gias-popup__link" href="${escapeHtml(href)}" title="View partner details">${escapeHtml(p.company_name)}</a>
+      </div>
       <div class="gias-popup__muted">${escapeHtml(p.city)}, ${escapeHtml(p.province)}</div>
       <div class="gias-popup__section">
         <div class="gias-popup__label">Interns</div>

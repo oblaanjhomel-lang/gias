@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import type { Role } from '@/types/auth'
 
@@ -18,10 +18,13 @@ const DashboardPage = () => import('@/views/DashboardPage.vue')
 const AnalyticsPage = () => import('@/views/AnalyticsPage.vue')
 const ApprovalsPage = () => import('@/views/ApprovalsPage.vue')
 const MapPage = () => import('@/views/MapPage.vue')
+const PartnerDetailPage = () => import('@/views/PartnerDetailPage.vue')
 const RecommendationsPage = () => import('@/views/RecommendationsPage.vue')
 const MonitoringPage = () => import('@/views/MonitoringPage.vue')
 const EvaluationsPage = () => import('@/views/EvaluationsPage.vue')
 const AssessmentsPage = () => import('@/views/AssessmentsPage.vue')
+
+const ROLES: Role[] = ['admin', 'dean', 'coordinator', 'partner', 'student']
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -122,6 +125,16 @@ const router = createRouter({
           component: MapPage,
           meta: { roles: ['student'], title: 'Find a partner', fullBleed: true },
         },
+        // A partner's details, opened from a company name on the map
+        ...ROLES.map((role) => ({
+          path: `${role}/partners/:partnerId(\\d+)`,
+          name: `${role}-partner-detail`,
+          component: PartnerDetailPage,
+          props: (route: RouteLocationNormalized) => ({
+            partnerId: Number(route.params.partnerId),
+          }),
+          meta: { roles: [role], title: 'Industry Partner' },
+        })),
         {
           path: 'admin/recommendations',
           name: 'admin-recommendations',

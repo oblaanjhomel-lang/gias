@@ -99,6 +99,16 @@ export interface NearbyResult {
   home: LatLng | null
 }
 
+/** Pins, or a heat map with the pins reduced to small dots. */
+export type MapView = 'pins' | 'heat'
+
+/** What makes an area hot. */
+export type HeatMetric = 'partners' | 'interns' | 'open_slots'
+
+export interface HeatPoint extends LatLng {
+  weight: number
+}
+
 export interface MapFilters {
   programId: number | null
   province: Province | ''

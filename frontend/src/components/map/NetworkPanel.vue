@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { useMapStore } from '@/stores/map'
 import { PROVINCES, type Province } from '@/types/accounts'
-import { SATURATIONS, type Saturation } from '@/types/map'
+import { SATURATIONS, type HeatMetric, type Saturation, type MapView } from '@/types/map'
+import { HEAT_GRADIENT } from './heatLayer'
 import { SATURATION_STYLE } from './mapMarkers'
 
 /** Admin / coordinator side panel: summary, filters, legend, partner list, pin tools. */
@@ -21,6 +22,18 @@ const legendLabels: Record<Saturation, string> = {
   full: 'Full',
   pending: 'Pending approval',
 }
+
+const views: { key: MapView; label: string }[] = [
+  { key: 'pins', label: 'Pins' },
+  { key: 'heat', label: 'Heat map' },
+]
+
+const heatMetrics: { key: HeatMetric; label: string; empty: string }[] = [
+  { key: 'partners', label: 'Number of partners', empty: 'approved partners' },
+  { key: 'interns', label: 'Interns deployed', empty: 'deployed interns' },
+  { key: 'open_slots', label: 'Open slots', empty: 'open slots' },
+]
+const heatEmpty = computed(() => heatMetrics.find((m) => m.key === store.heatMetric)?.empty)
 
 const province = computed({
   get: () => store.filters.province,
@@ -85,6 +98,53 @@ const chip =
         {{ coverage.within_radius }} of {{ coverage.students_unplaced }} unplaced students live
         within {{ coverage.radius_km }} km of a partner with open slots.
       </p>
+    </section>
+
+    <!-- Pins or heat map -->
+    <section>
+      <h2 :class="sectionLabel">Map view</h2>
+      <div role="group" aria-label="Map view" class="mt-2 grid grid-cols-2 gap-1.5">
+        <button
+          v-for="view in views"
+          :key="view.key"
+          type="button"
+          :aria-pressed="store.view === view.key"
+          class="h-9 rounded-md border text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          :class="
+            store.view === view.key
+              ? 'border-brand bg-brand text-white'
+              : 'border-ink/20 text-ink hover:border-brand'
+          "
+          @click="store.view = view.key"
+        >
+          {{ view.label }}
+        </button>
+      </div>
+
+      <div v-if="store.view === 'heat'" class="mt-3">
+        <label for="map-heat-metric" class="text-sm text-ink/75">Heat shows</label>
+        <select
+          id="map-heat-metric"
+          v-model="store.heatMetric"
+          class="mt-1 block h-10 w-full rounded-md border border-ink/25 bg-white px-3 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand"
+        >
+          <option v-for="m in heatMetrics" :key="m.key" :value="m.key">{{ m.label }}</option>
+        </select>
+        <p v-if="!store.heatPoints.length" class="mt-2 text-sm text-ink/70">
+          No {{ heatEmpty }} match these filters.
+        </p>
+        <template v-else>
+          <div
+            aria-hidden="true"
+            class="mt-3 h-2.5 rounded-full"
+            :style="{ background: HEAT_GRADIENT }"
+          />
+          <div class="mt-1 flex justify-between text-xs text-ink/70">
+            <span>Fewer</span>
+            <span>More</span>
+          </div>
+        </template>
+      </div>
     </section>
 
     <!-- Program -->
@@ -152,6 +212,7 @@ const chip =
             @change="store.toggleSaturation(s)"
           />
           <span
+            v-if="store.view === 'pins'"
             aria-hidden="true"
             class="size-3 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(20_24_29/0.25)]"
             :style="{ background: SATURATION_STYLE[s].fill }"
@@ -264,7 +325,12 @@ const chip =
     </section>
 
     <p class="text-xs leading-relaxed text-ink/70">
-      Marker size grows with interns deployed · addresses located at registration
+      <template v-if="store.view === 'pins'">
+        Marker size grows with interns deployed · addresses located at registration
+      </template>
+      <template v-else>
+        Colours compare areas with the hottest spot at this zoom · pending partners add no heat
+      </template>
     </p>
   </div>
 </template>

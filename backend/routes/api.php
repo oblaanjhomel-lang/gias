@@ -20,6 +20,7 @@ use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\MonitoringDtrController;
 use App\Http\Controllers\MonitoringReportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PartnerDetailController;
 use App\Http\Controllers\PartnerDtrController;
 use App\Http\Controllers\PartnerEvaluationController;
 use App\Http\Controllers\PartnerHostingHistoryController;
@@ -101,6 +102,10 @@ Route::middleware('auth:sanctum')->prefix('map')->controller(MapController::clas
     Route::get('/nearby', 'nearby')->middleware('role:student');
     Route::get('/summary', 'summary')->middleware('role:admin,dean,coordinator');
 });
+
+// Partner details page, opened from the map. Who sees what: PartnerDetailService.
+Route::get('/partners/{partner}', PartnerDetailController::class)
+    ->middleware(['auth:sanctum', 'role:admin,dean,coordinator,student,partner']);
 
 // Skills, recommendations (advisory) and placements
 Route::middleware('auth:sanctum')->group(function () {

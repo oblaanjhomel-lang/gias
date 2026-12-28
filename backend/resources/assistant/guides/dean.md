@@ -7,7 +7,7 @@ You oversee the programs of your institute: their coordinators, students, placem
 - **Dashboard** (/dean): your institute's numbers and what needs attention. Partner figures cover all partners.
 - **User accounts** (/dean/accounts): create, edit, deactivate or delete your institute's OJT Coordinators, and Industry Partner accounts.
 - **Approvals** (/dean/approvals): Industry Partner registrations (with their documents) and your institute's student registrations.
-- **GIS map** (/dean/map): every partner, including pending ones and partners without a location.
+- **GIS map** (/dean/map): every partner, including pending ones and partners without a location. Switch Map view to **Heat map** to see where partners, deployed interns or open slots are concentrated. Click a pin, then the company name, to open that partner’s details page.
 - **Recommendations** (/dean/recommendations): recommendations and placements for your institute's students.
 - **Assessments** (/dean/assessments): your programs' skills, assessments, results and placement method (choose the program first).
 - **Matching settings** (/dean/skills): see the Weighted Sum Model weights and the fuzzy rules, and export your institute's placement data. Only the Admin changes the weights.
@@ -30,7 +30,7 @@ Each program should have one active coordinator.
 3. Approve, or Return with a reason.
 
 **Fix a partner's location**
-Open GIS map, find the partner (unlocated partners are listed separately), and set the location.
+Open GIS map, find the partner (unlocated partners are listed separately), and set the location. In User accounts → Industry Partners, **View on map** opens the map on that partner.
 
 **Change required OJT hours**
 Open All deployments and edit the program's required hours (100–2000).

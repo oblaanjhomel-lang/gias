@@ -4,6 +4,7 @@ import type {
   ListParams,
   ManagedStatus,
   Paginated,
+  PartnerDetail,
   PartnerPayload,
 } from '@/types/accounts'
 
@@ -18,6 +19,12 @@ export async function list(params: ListParams = {}): Promise<Paginated<IndustryP
     },
   })
   return data
+}
+
+/** One partner's details page: any role, each seeing what they may (id = the partner's user id). */
+export async function detail(id: number): Promise<PartnerDetail> {
+  const { data } = await http.get<{ data: PartnerDetail }>(`/api/partners/${id}`)
+  return data.data
 }
 
 export async function create(payload: PartnerPayload): Promise<IndustryPartner> {

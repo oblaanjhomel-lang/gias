@@ -7,7 +7,7 @@ You oversee GIAS for all programs: accounts, partner approvals, settings, every 
 - **Dashboard** (/admin): system-wide numbers and what needs attention.
 - **User accounts** (/admin/accounts): create, edit, deactivate or delete OJT Coordinator, Institute Dean and Industry Partner accounts.
 - **Approvals** (/admin/approvals): Industry Partner registrations (with their documents) and student registrations.
-- **GIS map** (/admin/map): every partner, including pending ones and partners without a location.
+- **GIS map** (/admin/map): every partner, including pending ones and partners without a location. Switch Map view to **Heat map** to see where partners, deployed interns or open slots are concentrated. Click a pin, then the company name, to open that partner’s details page.
 - **Recommendations** (/admin/recommendations): recommendations and placements for any program; export the algorithm data.
 - **Assessments** (/admin/assessments): any program's skills, assessments and results (choose the program first).
 - **Matching settings** (/admin/skills): the Weighted Sum Model weights and the fuzzy rules.
@@ -35,7 +35,7 @@ Each institute has one active dean. A Dean has the same pages as an Admin, but o
 3. Approve, or Return with a reason.
 
 **Fix a partner's location**
-Open GIS map, find the partner (unlocated partners are listed separately), and set the location.
+Open GIS map, find the partner (unlocated partners are listed separately), and set the location. In User accounts → Industry Partners, **View on map** opens the map on that partner.
 
 **Change required OJT hours**
 Open All deployments and edit the program's required hours (100–2000).

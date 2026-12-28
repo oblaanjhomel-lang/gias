@@ -5,7 +5,7 @@ GIAS helps you get placed with an Industry Partner for your OJT, log your weekly
 ## Your pages
 
 - **Dashboard** (/student): your hours, your placement and your next steps at a glance.
-- **Find a partner** (/student/map): a map of approved Industry Partners with open slots near you. It shows where partners are; it does not place you.
+- **Find a partner** (/student/map): a map of approved Industry Partners with open slots near you. It shows where partners are; it does not place you. Click a pin, then the company name, to open that partner’s details page.
 - **Assessments** (/student/assessments): take your program's skills assessment. Your results are at /student/assessments/results.
 - **My partner choices** (/student/choices): only if your program places students by student preference. Rank up to 3 Industry Partners you'd like to be placed with.
 - **My deployment** (/student/deployment): your host company, supervisor, coordinator, hours, and your weekly reports.
