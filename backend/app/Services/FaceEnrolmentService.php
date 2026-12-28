@@ -26,7 +26,7 @@ use Throwable;
  * without an approved enrolment logs time manually.
  *
  *  - A student submits a selfie + face template, at registration or later. It waits as
- *    `pending` for their program's coordinator (or the admin). A newer submission replaces
+ *    `pending` for their program's coordinator (or their dean, or the admin). A newer submission replaces
  *    a pending one.
  *  - At registration, approving the account approves its enrolment. Afterwards, enrolments
  *    are reviewed on their own (queue()).
@@ -95,8 +95,8 @@ class FaceEnrolmentService
     }
 
     /**
-     * Pending enrolments of active students the actor reviews (admin: all; coordinator: own
-     * program). Pending registrations are reviewed with the registration instead.
+     * Pending enrolments of active students the actor reviews (admin: all; dean: own
+     * institute; coordinator: own program). Pending registrations are reviewed with the registration instead.
      *
      * @return Collection<int, FaceEnrolment>
      */
@@ -309,14 +309,14 @@ class FaceEnrolmentService
      */
     private function pendingForActiveStudents(User $actor): Builder
     {
+        $scope = $actor->programScope();
+
         return FaceEnrolment::query()
             ->where('status', FaceEnrolmentStatus::Pending)
             ->whereHas('student.user', fn (Builder $q) => $q
                 ->where('role', UserRole::Student)
                 ->where('status', UserStatus::Active)
-                ->when($actor->role !== UserRole::Admin, fn (Builder $q) => $actor->program_id !== null
-                    ? $q->where('program_id', $actor->program_id)
-                    : $q->whereRaw('false')));
+                ->when($scope !== null, fn (Builder $q) => $q->whereIn('program_id', $scope)));
     }
 
     private function profileOf(User $student): Student

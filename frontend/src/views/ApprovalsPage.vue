@@ -380,7 +380,12 @@ const emptyMessage = computed(() => {
       </nav>
     </div>
 
-    <FaceEnrolmentQueue class="border-t border-ink/10 pt-6" @changed="store.refreshCounts()" />
+    <!-- Today's queue, not a school year's -->
+    <FaceEnrolmentQueue
+      v-if="!years.isPast"
+      class="border-t border-ink/10 pt-6"
+      @changed="store.refreshCounts()"
+    />
 
     <ReturnRegistrationDialog
       v-if="returning"

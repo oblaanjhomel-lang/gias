@@ -70,6 +70,44 @@ test('a coordinator reads a past intern’s record but gets no actions', async (
   ).toHaveCount(0)
 })
 
+test('the photo check-in radius and selfie queue are hidden in a past school year', async ({
+  signedInAs,
+}) => {
+  const admin = await signedInAs('admin')
+  await admin.route('**/api/face-enrolments', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: 1,
+            status: 'pending',
+            submitted_at: '2026-12-01T08:00:00+08:00',
+            student: { id: 1, name: 'Selfie Student', program: 'BSIT', student_number: '2023-1' },
+          },
+        ],
+      },
+    }),
+  )
+  const selfies = admin.getByRole('heading', { name: /^Photo check-in selfies/ })
+  const radius = admin.getByRole('heading', { name: 'Check-in radius' })
+  const nav = admin.getByRole('navigation', { name: 'Main' })
+
+  await admin.goto('/admin/approvals')
+  await expect(selfies).toBeVisible()
+  await nav.getByRole('link', { name: 'GIS map' }).click()
+  await expect(radius).toBeVisible()
+
+  await admin.getByLabel('Viewing school year').selectOption({ label: PAST })
+  await expect(admin.getByText(`Partners that hosted interns in ${PAST}.`)).toBeVisible()
+  await expect(radius).toHaveCount(0)
+  await nav.getByRole('link', { name: 'Approvals' }).click()
+  await expect(admin.getByText('DEMO-ALUM-').first()).toBeVisible()
+  await expect(selfies).toHaveCount(0)
+
+  await admin.getByRole('button', { name: `Back to ${CURRENT}` }).click()
+  await expect(selfies).toBeVisible()
+})
+
 test('students and partners have no school year dropdown', async ({ signedInAs }) => {
   for (const role of ['student', 'partner'] as const) {
     const page = await signedInAs(role)

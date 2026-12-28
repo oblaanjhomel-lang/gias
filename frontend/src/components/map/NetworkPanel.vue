@@ -273,8 +273,11 @@ const chip =
       </div>
     </section>
 
-    <!-- Photo check-in radius (admin) -->
-    <section v-if="isAdmin" aria-labelledby="check-in-radius-heading">
+    <!-- Photo check-in radius: one for the whole system, so the Admin only (not deans) -->
+    <section
+      v-if="store.role === 'admin' && !years.isPast"
+      aria-labelledby="check-in-radius-heading"
+    >
       <h2 id="check-in-radius-heading" :class="sectionLabel">Check-in radius</h2>
       <p class="mt-1 text-xs leading-relaxed text-ink/70">
         How far from a partner's pin an intern's photo check-in may be. Farther check-ins are

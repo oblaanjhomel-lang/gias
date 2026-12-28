@@ -6,6 +6,7 @@ use App\Enums\FaceEnrolmentStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\FaceEnrolment;
+use App\Models\Institute;
 use App\Models\Program;
 use App\Models\Student;
 use App\Models\User;
@@ -386,6 +387,25 @@ class FaceEnrolmentTest extends TestCase
         $this->as($this->bsitCoordinator)->postJson("/api/face-enrolments/{$enrolment->id}/approve")
             ->assertUnprocessable()
             ->assertJsonValidationErrors('status');
+    }
+
+    public function test_a_dean_reviews_only_their_own_institutes_enrolments(): void
+    {
+        $institute = Institute::create(['code' => 'IX', 'name' => 'Institute X']);
+        $this->bsit->forceFill(['institute_id' => $institute->id])->save();
+        $dean = User::factory()->role(UserRole::Dean)->create(['institute_id' => $institute->id]);
+        $own = $this->enrol($this->student($this->bsit));
+        $other = $this->enrol($this->student($this->bsab));
+
+        $this->as($dean)->getJson('/api/face-enrolments')->assertOk()->assertJsonPath('data.*.id', [$own->id]);
+        $this->getJson('/api/approvals/counts')->assertJsonPath('face_enrolments_pending', 1);
+        $this->get("/api/face-enrolments/{$own->id}/photo")->assertOk();
+        $this->getJson("/api/face-enrolments/{$other->id}/photo")->assertForbidden();
+        $this->postJson("/api/face-enrolments/{$other->id}/approve")->assertForbidden();
+        $this->postJson("/api/face-enrolments/{$own->id}/approve")->assertOk();
+
+        $this->assertSame(FaceEnrolmentStatus::Approved, $own->fresh()->status);
+        $this->assertSame(FaceEnrolmentStatus::Pending, $other->fresh()->status);
     }
 
     public function test_only_the_admin_or_the_students_coordinator_reviews(): void
