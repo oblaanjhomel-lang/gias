@@ -7,6 +7,7 @@ use App\Enums\PlacementMethod;
 use App\Models\Deployment;
 use App\Models\Program;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,10 +25,26 @@ class ProgramService
     }
 
     /**
-     * Admin: hours a student must have countersigned to complete OJT (validated 100–2000).
+     * The programs the actor manages (admin: all; dean: their institute's).
+     *
+     * @return Collection<int, Program>
      */
-    public function updateRequiredHours(Program $program, int $hours): Program
+    public function managedBy(User $actor): Collection
     {
+        $scope = $actor->programScope();
+
+        return Program::query()
+            ->when($scope !== null, fn (Builder $q) => $q->whereIn('id', $scope))
+            ->orderBy('code')
+            ->get();
+    }
+
+    /**
+     * Admin (any program) or dean (their institute's): hours a student must have countersigned to complete OJT (validated 100–2000).
+     */
+    public function updateRequiredHours(User $actor, Program $program, int $hours): Program
+    {
+        $this->access->authorize($actor, $program->id);
         $program->update(['required_ojt_hours' => $hours]);
 
         return $program;

@@ -14,11 +14,11 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Analytics (admin, coordinator). Every figure is a SQL aggregate.
+ * Analytics (admin, dean, coordinator). Every figure is a SQL aggregate.
  *
  * Scope:
  *  - term: a deployment belongs to the term of its start_date; withdrawn ones don't count.
- *  - program: admin may pick one; a coordinator is always held to their own program.
+ *  - program: admin may pick one, a dean one of their institute's (default: all of those); a coordinator is always held to their own program.
  *  - province: the HOST partner's province for deployment and partner figures, the
  *    student's home province for student-population figures (placement rate, skills held).
  *    "by_province" always lists all six provinces.
@@ -45,18 +45,27 @@ class AnalyticsService
 
     /**
      * @param  array{term?: string|null, program_id?: int|string|null, province?: string|null}  $filters
-     * @return array{term: AcademicTerm, program_id: int|null, province: string|null, admin: bool}
+     * @return array{term: AcademicTerm, program_id: int|null, program_ids: list<int>|null, institute: string|null, province: string|null, admin: bool}
      */
     public function scope(User $viewer, array $filters): array
     {
-        $admin = $viewer->role === UserRole::Admin;
+        $admin = $viewer->role->isAdminLevel();
+        // A coordinator without a program sees nothing (program 0 matches no rows).
+        $programId = $admin
+            ? (isset($filters['program_id']) && $filters['program_id'] !== '' ? (int) $filters['program_id'] : null)
+            : (int) ($viewer->program_id ?? 0);
+        $allowed = $viewer->programScope();
 
         return [
             'term' => ! empty($filters['term']) ? AcademicTerm::fromKey($filters['term']) : AcademicTerm::current(),
-            // A coordinator without a program sees nothing (program 0 matches no rows).
-            'program_id' => $admin
-                ? (isset($filters['program_id']) && $filters['program_id'] !== '' ? (int) $filters['program_id'] : null)
-                : (int) ($viewer->program_id ?? 0),
+            'program_id' => $programId,
+            // What the queries filter on: null = every program; never outside the viewer's scope.
+            'program_ids' => match (true) {
+                $programId === null => $allowed,
+                $viewer->managesProgram($programId) => [$programId],
+                default => [],
+            },
+            'institute' => $viewer->role === UserRole::Dean ? $viewer->institute?->code : null,
             'province' => ($filters['province'] ?? null) ?: null,
             'admin' => $admin,
         ];
@@ -72,7 +81,7 @@ class AnalyticsService
     {
         $scope = $this->scope($viewer, $filters);
         $key = 'analytics:overview:'.md5(json_encode([
-            $scope['admin'] ? 'admin' : 'coordinator', $scope['term']->key(), $scope['program_id'], $scope['province'],
+            $scope['admin'] ? 'admin' : 'coordinator', $scope['term']->key(), $scope['program_id'], $scope['program_ids'], $scope['province'],
         ]));
 
         return Cache::remember($key, self::CACHE_SECONDS, fn () => $this->compute($viewer, $scope));
@@ -118,7 +127,7 @@ class AnalyticsService
             ->leftJoin('programs as p', 'p.id', '=', 'su.program_id')
             ->when(! $withWithdrawn, fn (QueryBuilder $q) => $q->where('d.status', '<>', 'withdrawn'))
             ->when($withTerm, fn (QueryBuilder $q) => $q->whereBetween('d.start_date', $this->termDates($scope['term'])))
-            ->when($scope['program_id'] !== null, fn (QueryBuilder $q) => $q->where('su.program_id', $scope['program_id']))
+            ->when($scope['program_ids'] !== null, fn (QueryBuilder $q) => $q->whereIn('su.program_id', $scope['program_ids']))
             ->when($withProvince && $scope['province'], fn (QueryBuilder $q) => $q->where('ip.province', $scope['province']));
     }
 
@@ -160,7 +169,7 @@ class AnalyticsService
 
         $partners = $this->activePartners($scope)->selectRaw('count(*) as partners, coalesce(sum(ip.intern_slots), 0) as slots')->first();
         // Capacity is shared by all programs: filled counts every program's interns.
-        $filled = $this->deployments(['program_id' => null] + $scope)
+        $filled = $this->deployments(['program_ids' => null] + $scope)
             ->join('users as pu', 'pu.id', '=', 'ip.user_id')
             ->where('pu.status', UserStatus::Active->value)
             ->count();
@@ -218,7 +227,7 @@ class AnalyticsService
         $inner = DB::table('students as s')
             ->join('users as u', 'u.id', '=', 's.user_id')
             ->where('u.role', UserRole::Student->value)
-            ->when($scope['program_id'] !== null, fn (QueryBuilder $q) => $q->where('u.program_id', $scope['program_id']))
+            ->when($scope['program_ids'] !== null, fn (QueryBuilder $q) => $q->whereIn('u.program_id', $scope['program_ids']))
             ->when($scope['province'], fn (QueryBuilder $q) => $q->where('s.province', $scope['province']))
             ->selectRaw(
                 "u.program_id, u.status, exists (select 1 from deployments x where x.student_id = s.id and x.status <> 'withdrawn' and x.start_date between ? and ?) as placed",
@@ -307,7 +316,7 @@ class AnalyticsService
 
         return DB::table('programs as pr')
             ->leftJoinSub($sub, 'x', 'x.program_id', '=', 'pr.id')
-            ->when($scope['program_id'] !== null, fn (QueryBuilder $q) => $q->where('pr.id', $scope['program_id']))
+            ->when($scope['program_ids'] !== null, fn (QueryBuilder $q) => $q->whereIn('pr.id', $scope['program_ids']))
             ->groupBy('pr.id', 'pr.code', 'pr.name')
             ->selectRaw(
                 'pr.code, pr.name, '
@@ -383,7 +392,7 @@ class AnalyticsService
         $rows = DB::table('skills as sk')
             ->join('programs as p', 'p.id', '=', 'sk.program_id')
             ->where('sk.is_active', true)
-            ->when($scope['program_id'] !== null, fn (QueryBuilder $q) => $q->where('sk.program_id', $scope['program_id']))
+            ->when($scope['program_ids'] !== null, fn (QueryBuilder $q) => $q->whereIn('sk.program_id', $scope['program_ids']))
             ->selectRaw("p.code, sk.name, ({$need}) as need, ({$have}) as have", $bindings)
             ->get()
             ->map(fn (object $r) => [
@@ -447,7 +456,7 @@ class AnalyticsService
             ->join('users as u', 'u.id', '=', 's.user_id')
             ->where('f.created_at', '>=', $start)
             ->where('f.created_at', '<', $scope['term']->end->addDay()->toDateString())
-            ->when($scope['program_id'] !== null, fn (QueryBuilder $q) => $q->where('u.program_id', $scope['program_id']))
+            ->when($scope['program_ids'] !== null, fn (QueryBuilder $q) => $q->whereIn('u.program_id', $scope['program_ids']))
             ->when($scope['province'], fn (QueryBuilder $q) => $q->where('s.province', $scope['province']))
             ->groupBy('f.algorithm')
             ->selectRaw('f.algorithm, avg(f.rating) as average, count(*) as n')
@@ -512,7 +521,7 @@ class AnalyticsService
             ->get()->keyBy('program_id');
 
         return DB::table('programs as pr')
-            ->when($scope['program_id'] !== null, fn (QueryBuilder $q) => $q->where('pr.id', $scope['program_id']))
+            ->when($scope['program_ids'] !== null, fn (QueryBuilder $q) => $q->whereIn('pr.id', $scope['program_ids']))
             ->selectRaw("pr.id, pr.code, pr.name, (select c.name from users c where c.role = 'coordinator' and c.status = 'active' and c.program_id = pr.id order by c.id limit 1) as coordinator")
             ->orderBy('pr.code')
             ->get()

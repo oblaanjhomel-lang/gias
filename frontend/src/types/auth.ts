@@ -1,6 +1,6 @@
 // Mirrors backend App\Http\Resources\UserResource.
 
-export type Role = 'admin' | 'coordinator' | 'partner' | 'student'
+export type Role = 'admin' | 'dean' | 'coordinator' | 'partner' | 'student'
 
 /** `rejected` = registration returned by a reviewer (shown as "Returned"). */
 export type Status = 'pending' | 'active' | 'inactive' | 'rejected'
@@ -32,6 +32,13 @@ export interface PlacementMethodState {
   locked: boolean
 }
 
+/** A DNSC institute; an Institute Dean manages its programs. */
+export interface InstituteSummary {
+  id: number
+  code: string
+  name: string
+}
+
 export interface User {
   id: number
   name: string
@@ -39,6 +46,8 @@ export interface User {
   role: Role
   status: Status
   program: Program | null
+  /** Deans only. */
+  institute: InstituteSummary | null
   last_login_at: string | null
 }
 

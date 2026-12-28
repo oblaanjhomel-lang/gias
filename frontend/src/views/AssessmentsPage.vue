@@ -24,7 +24,8 @@ const TABS: { key: Tab; label: string }[] = [
 
 const auth = useAuthStore()
 const store = useAssessmentsStore()
-const isAdmin = computed(() => auth.role === 'admin')
+/** Admin, or a dean (limited to their institute). */
+const isAdmin = computed(() => auth.isAdminLevel)
 
 const programs = ref<Program[]>([])
 const programChoice = ref('')
@@ -45,7 +46,9 @@ watch(programChoice, (value) => {
 
 onMounted(async () => {
   if (isAdmin.value) {
-    programs.value = await programsApi.list()
+    programs.value = await programsApi.listManaged()
+    // Left over from another account signed in on this page load.
+    if (!programs.value.some((p) => p.id === store.programId)) store.programId = null
     if (store.programId !== null) programChoice.value = String(store.programId)
   } else {
     store.programId = null

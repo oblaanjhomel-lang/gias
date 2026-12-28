@@ -10,6 +10,7 @@ use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CoordinatorController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DeanController;
 use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\EvaluationExportController;
 use App\Http\Controllers\HealthController;
@@ -74,7 +75,7 @@ Route::middleware(['guest', 'throttle:'.config('gias.registrations_per_minute').
 
 // Approvals. {student} / {partner} resolve only users with that role (404 otherwise).
 Route::middleware('auth:sanctum')->prefix('approvals')->controller(ApprovalController::class)->group(function () {
-    Route::middleware('role:admin,coordinator')->group(function () {
+    Route::middleware('role:admin,dean,coordinator')->group(function () {
         Route::get('/counts', 'counts');
         Route::get('/students', 'students');
         // Coordinators: own program only (UserPolicy::reviewStudent → 403 otherwise).
@@ -82,7 +83,7 @@ Route::middleware('auth:sanctum')->prefix('approvals')->controller(ApprovalContr
         Route::post('/students/{student}/return', 'returnStudent')->can('reviewStudent', 'student');
     });
 
-    Route::middleware('role:admin')->group(function () {
+    Route::middleware('role:admin,dean')->group(function () {
         Route::get('/partners', 'partners');
         Route::post('/partners/{partner}/approve', 'approvePartner');
         Route::post('/partners/{partner}/return', 'returnPartner');
@@ -93,19 +94,20 @@ Route::middleware('auth:sanctum')->prefix('approvals')->controller(ApprovalContr
 // GIS map
 Route::middleware('auth:sanctum')->prefix('map')->controller(MapController::class)->group(function () {
     Route::get('/config', 'config');
-    Route::get('/partners', 'partners')->middleware('role:admin,coordinator,student,partner');
-    Route::get('/unlocated', 'unlocated')->middleware('role:admin');
+    Route::get('/partners', 'partners')->middleware('role:admin,dean,coordinator,student,partner');
+    Route::get('/unlocated', 'unlocated')->middleware('role:admin,dean');
     // Partners may only move their own pin (checked in MapService).
-    Route::patch('/partners/{partner}/location', 'updateLocation')->middleware('role:admin,partner');
+    Route::patch('/partners/{partner}/location', 'updateLocation')->middleware('role:admin,dean,partner');
     Route::get('/nearby', 'nearby')->middleware('role:student');
-    Route::get('/summary', 'summary')->middleware('role:admin,coordinator');
+    Route::get('/summary', 'summary')->middleware('role:admin,dean,coordinator');
 });
 
 // Skills, recommendations (advisory) and placements
 Route::middleware('auth:sanctum')->group(function () {
-    Route::middleware('role:admin')->prefix('admin')->group(function () {
+    Route::middleware('role:admin,dean')->prefix('admin')->group(function () {
         Route::get('/recommendation-settings', [RecommendationSettingsController::class, 'show']);
-        Route::put('/recommendation-settings', [RecommendationSettingsController::class, 'update']);
+        // System-wide weights: deans can see them, only the admin changes them.
+        Route::put('/recommendation-settings', [RecommendationSettingsController::class, 'update'])->middleware('role:admin');
         Route::get('/recommendations/export', RecommendationExportController::class);
     });
 
@@ -129,7 +131,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // {student} = student user id; coordinators only for their own program (UserPolicy::manageStudent).
-    Route::middleware('role:admin,coordinator')->group(function () {
+    Route::middleware('role:admin,dean,coordinator')->group(function () {
         Route::get('/recommendations/students', [RecommendationController::class, 'students']);
         Route::get('/recommendations/students/{student}', [RecommendationController::class, 'show'])
             ->can('manageStudent', 'student');
@@ -146,7 +148,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
 // Module 5R: per-program skills and the skills assessment (one published version per program).
 // Coordinator: own program only (ProgramAccessService → 403); admin: any, with program_id.
-Route::middleware(['auth:sanctum', 'role:admin,coordinator'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator'])->group(function () {
     Route::get('/program-skills', [ProgramSkillController::class, 'index']);
     // Placement method: skills test + recommendations, random draw, or student preference (no skills test).
     Route::get('/placement-method', [ProgramPlacementMethodController::class, 'show']);
@@ -225,7 +227,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Coordinator (own program) / admin (all). Withdraw: PATCH /api/placements/{deployment}/withdraw.
-    Route::middleware('role:admin,coordinator')->prefix('monitoring')->group(function () {
+    Route::middleware('role:admin,dean,coordinator')->prefix('monitoring')->group(function () {
         Route::get('/summary', [MonitoringController::class, 'summary']);
         Route::get('/deployments', [MonitoringController::class, 'index']);
         Route::get('/deployments/{deployment}', [MonitoringController::class, 'show'])
@@ -253,7 +255,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::put('/admin/programs/{program}/required-hours', [ProgramController::class, 'updateRequiredHours'])
-        ->middleware('role:admin')->whereNumber('program');
+        ->middleware('role:admin,dean')->whereNumber('program');
 });
 
 // Evaluations: partner rates, coordinator reviews (70/30), student sees reviewed results
@@ -270,7 +272,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Coordinator (own program) / admin ({evaluation}: EvaluationPolicy::review)
-    Route::middleware('role:admin,coordinator')->prefix('evaluations')->controller(EvaluationController::class)->group(function () {
+    Route::middleware('role:admin,dean,coordinator')->prefix('evaluations')->controller(EvaluationController::class)->group(function () {
         $scoped = fn ($route) => $route->whereNumber('evaluation')->can('review', 'evaluation');
 
         Route::get('/summary', 'summary');
@@ -283,20 +285,33 @@ Route::middleware('auth:sanctum')->group(function () {
         $scoped(Route::post('/{evaluation}/return', 'return'));
     });
 
-    Route::get('/admin/evaluations/export', EvaluationExportController::class)->middleware('role:admin');
+    Route::get('/admin/evaluations/export', EvaluationExportController::class)->middleware('role:admin,dean');
     Route::get('/student/evaluations', [StudentEvaluationController::class, 'index'])->middleware('role:student');
 });
 
-// Admin
-Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(function () {
+// Admin, and deans for their own institute's programs (User::programScope()).
+Route::middleware(['auth:sanctum', 'role:admin,dean'])->prefix('admin')->group(function () {
     // School years: the current one, past ones, and starting a new one (archives the previous year's students).
     Route::get('/school-years', [SchoolYearController::class, 'index']);
-    Route::post('/school-years', [SchoolYearController::class, 'store']);
+    // System-wide: deans can see the school years, only the admin starts one.
+    Route::post('/school-years', [SchoolYearController::class, 'store'])->middleware('role:admin');
+
+    Route::get('/programs', [ProgramController::class, 'managed']);
 
     // Temporary: only proves the role middleware works. Remove once real admin routes exist.
-    Route::get('/ping', fn () => response()->json(['ok' => true]));
+    Route::get('/ping', fn () => response()->json(['ok' => true]))->middleware('role:admin');
 
-    // {coordinator} / {partner} resolve only users with that role (see AppServiceProvider).
+    // Institute Deans: accounts managed by the admin only.
+    Route::middleware('role:admin')->controller(DeanController::class)->group(function () {
+        Route::get('/institutes', 'institutes');
+        Route::get('/deans', 'index');
+        Route::post('/deans', 'store');
+        Route::put('/deans/{dean}', 'update');
+        Route::patch('/deans/{dean}/status', 'updateStatus');
+        Route::delete('/deans/{dean}', 'destroy');
+    });
+
+    // {dean} / {coordinator} / {partner} resolve only users with that role (see AppServiceProvider).
     Route::controller(CoordinatorController::class)->prefix('coordinators')->group(function () {
         Route::get('/', 'index');
         Route::post('/', 'store');
@@ -315,7 +330,7 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(functi
 });
 
 // Notifications (Module 8): every role, own notifications only
-Route::middleware(['auth:sanctum', 'role:admin,coordinator,partner,student'])->controller(NotificationController::class)->group(function () {
+Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator,partner,student'])->controller(NotificationController::class)->group(function () {
     Route::get('/notifications', 'index');
     Route::get('/notifications/unread-count', 'unreadCount');
     Route::post('/notifications/read-all', 'markAllRead');
@@ -325,21 +340,21 @@ Route::middleware(['auth:sanctum', 'role:admin,coordinator,partner,student'])->c
 });
 
 // Dashboards, analytics and reports (Module 9)
-Route::middleware(['auth:sanctum', 'role:admin,coordinator,partner,student'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator,partner,student'])->group(function () {
     Route::get('/terms', TermController::class);
     Route::get('/dashboard', DashboardController::class);
 });
-Route::middleware(['auth:sanctum', 'role:admin,coordinator'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator'])->group(function () {
     Route::get('/analytics/overview', [AnalyticsController::class, 'overview']);
     Route::get('/reports/{type}', ReportController::class)->whereIn('type', ['deployments', 'partners', 'programs', 'algorithms']);
 });
 
 // GIAS Assistant (Module 11): read-only chatbot, own conversations only. `assistant` limiter:
 // gias.assistant.rate_per_minute messages per user (AppServiceProvider).
-Route::middleware(['auth:sanctum', 'role:admin,coordinator,partner,student'])->prefix('assistant')->controller(AssistantController::class)->group(function () {
+Route::middleware(['auth:sanctum', 'role:admin,dean,coordinator,partner,student'])->prefix('assistant')->controller(AssistantController::class)->group(function () {
     Route::post('/messages', 'send')->middleware('throttle:assistant');
     Route::get('/conversations', 'index');
     Route::get('/conversations/{conversation}', 'show')->whereNumber('conversation');
     Route::delete('/conversations/{conversation}', 'destroy')->whereNumber('conversation');
 });
-Route::get('/admin/assistant/usage', AdminAssistantUsageController::class)->middleware(['auth:sanctum', 'role:admin']);
+Route::get('/admin/assistant/usage', AdminAssistantUsageController::class)->middleware(['auth:sanctum', 'role:admin,dean']);

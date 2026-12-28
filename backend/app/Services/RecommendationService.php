@@ -753,14 +753,14 @@ class RecommendationService
         // from an earlier year for an active placement are monitored, not placed again).
         $schoolYearId = SchoolYear::query()->where('is_current', true)->value('id');
 
+        $scope = $viewer->programScope();
+
         return Student::query()
             ->when($schoolYearId !== null, fn (Builder $q) => $q->where('school_year_id', $schoolYearId))
             ->whereHas('user', fn (Builder $q) => $q
                 ->where('role', UserRole::Student)
                 ->where('status', UserStatus::Active)
-                ->when($viewer->role !== UserRole::Admin, fn (Builder $q) => $viewer->program_id !== null
-                    ? $q->where('program_id', $viewer->program_id)
-                    : $q->whereRaw('false')));
+                ->when($scope !== null, fn (Builder $q) => $q->whereIn('program_id', $scope)));
     }
 
     private function studentProfile(User $studentUser): Student

@@ -42,7 +42,7 @@ class MapService
 
     /**
      * GeoJSON FeatureCollection of Industry Partners for the viewer's role:
-     *  - admin: active + pending, with contact fields
+     *  - admin, dean: active + pending, with contact fields
      *  - coordinator: active, with contact fields
      *  - student: active with open slots; no contact fields, no interns_by_program
      *  - partner: only their own feature (geometry null if not located yet)
@@ -53,7 +53,7 @@ class MapService
     public function partnersGeoJson(User $viewer, array $filters): array
     {
         $isPartner = $viewer->role === UserRole::Partner;
-        $statuses = $viewer->role === UserRole::Admin
+        $statuses = $viewer->role->isAdminLevel()
             ? [UserStatus::Active, UserStatus::Pending]
             : [UserStatus::Active];
 
@@ -108,14 +108,14 @@ class MapService
     }
 
     /**
-     * Admin: any partner. Partner: only their own pin. Coordinates are validated against
+     * Admin, dean: any partner. Partner: only their own pin. Coordinates are validated against
      * config('gias.region_bounds') by UpdatePartnerLocationRequest. Returns the updated feature.
      *
      * @return array<string, mixed>
      */
     public function updatePartnerLocation(User $actor, User $partnerUser, float $lat, float $lng): array
     {
-        $allowed = $actor->role === UserRole::Admin
+        $allowed = $actor->role->isAdminLevel()
             || ($actor->role === UserRole::Partner && $actor->is($partnerUser));
 
         if (! $allowed) {
@@ -174,7 +174,7 @@ class MapService
     /**
      * Headline numbers, a per-province breakdown (all six, zeros included) and coverage.
      * Partner/slot figures cover all active partners; intern and coverage figures are scoped
-     * to the viewer's students (admin: all; coordinator: own program).
+     * to the viewer's students (admin: all; dean: own institute; coordinator: own program).
      *
      * @return array<string, mixed>
      */
@@ -302,7 +302,7 @@ class MapService
             $properties['interns_by_program'] = $internsByProgram;
         }
 
-        $seesContacts = in_array($viewer->role, [UserRole::Admin, UserRole::Coordinator], true)
+        $seesContacts = in_array($viewer->role, [UserRole::Admin, UserRole::Dean, UserRole::Coordinator], true)
             || ($viewer->role === UserRole::Partner && $viewer->id === $partner->user_id);
 
         if ($seesContacts) {
@@ -364,17 +364,15 @@ class MapService
     }
 
     /**
-     * Admin: every student. Coordinator (or anyone else): students of their own program only.
+     * Admin: every student. Dean: their institute's. Coordinator (or anyone else): students of their own program only.
      * Expects the students' users table aliased as `u`.
      */
     private function limitToViewersStudents(QueryBuilder $query, User $viewer): void
     {
-        if ($viewer->role === UserRole::Admin) {
-            return;
-        }
+        $scope = $viewer->programScope();
 
-        $viewer->program_id !== null
-            ? $query->where('u.program_id', $viewer->program_id)
-            : $query->whereRaw('false');
+        if ($scope !== null) {
+            $query->whereIn('u.program_id', $scope);
+        }
     }
 }

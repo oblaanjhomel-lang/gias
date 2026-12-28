@@ -32,7 +32,7 @@ class DashboardService
     public function for(User $user): array
     {
         return match ($user->role) {
-            UserRole::Admin => $this->admin(),
+            UserRole::Admin, UserRole::Dean => $this->admin($user),
             UserRole::Coordinator => $this->coordinator($user),
             UserRole::Partner => $this->partner($user),
             UserRole::Student => $this->student($user),
@@ -40,16 +40,23 @@ class DashboardService
     }
 
     /**
+     * Admin and dean: partner figures cover every partner (shared by all programs); interns,
+     * programs and evaluations are limited to a dean's institute.
+     *
      * @return array<string, mixed>
      */
-    private function admin(): array
+    private function admin(User $user): array
     {
+        $scope = $user->programScope();
+        $scopeIds = $this->monitoring->inScope($user)->select('deployments.id');
+
         $partnersByStatus = DB::table('users')->where('role', UserRole::Partner->value)
             ->groupBy('status')->selectRaw('status, count(*) as n')->pluck('n', 'status');
 
         $active = DB::table('deployments as d')
             ->join('industry_partners as ip', 'ip.id', '=', 'd.industry_partner_id')
             ->where('d.status', DeploymentStatus::Active->value)
+            ->whereIn('d.id', $scopeIds)
             ->selectRaw('count(*) as deployments, count(distinct ip.province) as provinces')
             ->first();
 
@@ -59,11 +66,12 @@ class DashboardService
             ->count();
 
         $withoutCoordinator = DB::table('programs as p')
+            ->when($scope !== null, fn (QueryBuilder $q) => $q->whereIn('p.id', $scope))
             ->whereNotExists(fn (QueryBuilder $q) => $q->from('users as c')->whereColumn('c.program_id', 'p.id')
                 ->where('c.role', UserRole::Coordinator->value)->where('c.status', UserStatus::Active->value))
             ->orderBy('p.code')->pluck('p.code')->all();
 
-        $awaitingReview = DB::table('evaluations')->where('status', 'submitted')->count();
+        $awaitingReview = DB::table('evaluations')->where('status', 'submitted')->whereIn('deployment_id', $scopeIds)->count();
 
         $saturation = $this->activePartners()
             ->where('ip.intern_slots', '>', 0)
@@ -81,7 +89,7 @@ class DashboardService
             ])->all();
 
         return [
-            'role' => 'admin',
+            'role' => $user->role->value,
             'stats' => [
                 'active_partners' => (int) ($partnersByStatus[UserStatus::Active->value] ?? 0),
                 'pending_partners' => (int) ($partnersByStatus[UserStatus::Pending->value] ?? 0),

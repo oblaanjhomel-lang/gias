@@ -32,6 +32,7 @@ class AssistantTest extends TestCase
         'coordinator' => ['search_my_students', 'get_student_summary', 'get_program_summary', 'list_pending_student_approvals'],
         'partner' => ['list_my_interns', 'get_intern_hours', 'list_reports_awaiting_signature', 'get_my_slots_and_programs', 'get_my_hosting_history'],
         'admin' => ['search_students', 'get_student_summary', 'get_program_summary', 'list_pending_partner_approvals', 'get_partner_summary'],
+        'dean' => ['search_students', 'get_student_summary', 'get_program_summary', 'list_pending_partner_approvals', 'get_partner_summary'],
     ];
 
     private const GUIDE_HEADINGS = [
@@ -39,6 +40,7 @@ class AssistantTest extends TestCase
         'coordinator' => '# GIAS guide for OJT Coordinators',
         'partner' => '# GIAS guide for Industry Partners',
         'admin' => '# GIAS guide for Admins',
+        'dean' => '# GIAS guide for Institute Deans',
     ];
 
     protected function setUp(): void
@@ -53,6 +55,7 @@ class AssistantTest extends TestCase
     {
         return match ($role) {
             'admin' => $this->admin,
+            'dean' => User::factory()->role(UserRole::Dean)->create(),
             'coordinator' => $this->coordinator,
             'partner' => $this->partner('Host Co', self::TAGUM, 3)->user,
             'student' => $this->student($this->bsit, self::TAGUM, name: 'Ivy Intern')->user,
@@ -73,7 +76,7 @@ class AssistantTest extends TestCase
     /** @return array<string, array{string}> */
     public static function roles(): array
     {
-        return ['student' => ['student'], 'coordinator' => ['coordinator'], 'partner' => ['partner'], 'admin' => ['admin']];
+        return ['student' => ['student'], 'coordinator' => ['coordinator'], 'partner' => ['partner'], 'admin' => ['admin'], 'dean' => ['dean']];
     }
 
     #[DataProvider('roles')]

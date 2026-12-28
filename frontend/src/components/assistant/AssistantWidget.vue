@@ -43,6 +43,11 @@ const SUGGESTIONS: Record<Role, string[]> = {
     'Which partners are waiting for approval?',
     'How do I add an OJT Coordinator?',
   ],
+  dean: [
+    'Which of our programs have no active coordinator?',
+    'Which partners are waiting for approval?',
+    'How do I add an OJT Coordinator?',
+  ],
 }
 const suggestions = computed(() => (auth.role ? SUGGESTIONS[auth.role] : []))
 const nearLimit = computed(() => draft.value.length >= ASSISTANT_MAX_CHARS - 200)

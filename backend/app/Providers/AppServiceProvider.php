@@ -40,7 +40,8 @@ class AppServiceProvider extends ServiceProvider
                 'email' => $user->getEmailForPasswordReset(),
             ]));
 
-        // {coordinator} / {partner} / {student} only resolve users with that role; anything else is a 404.
+        // {dean} / {coordinator} / {partner} / {student} only resolve users with that role; anything else is a 404.
+        Route::bind('dean', fn (string $value) => $this->findUserWithRole($value, UserRole::Dean));
         Route::bind('coordinator', fn (string $value) => $this->findUserWithRole($value, UserRole::Coordinator));
         Route::bind('partner', fn (string $value) => $this->findUserWithRole($value, UserRole::Partner));
         Route::bind('student', fn (string $value) => $this->findUserWithRole($value, UserRole::Student));

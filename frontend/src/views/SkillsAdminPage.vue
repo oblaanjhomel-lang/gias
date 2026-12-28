@@ -3,13 +3,16 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import * as recommendationsApi from '@/api/recommendations'
 import * as skillsApi from '@/api/skills'
+import { useAuthStore } from '@/stores/auth'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import type { RecommendationSettings, WsmWeights } from '@/types/skills'
 
 /**
- * /admin/skills: "Matching settings". Skills are per program from Module 5R and are managed
+ * /admin/skills and /dean/skills: "Matching settings". Only the Admin can change the weights. Skills are per program from Module 5R and are managed
  * on the Assessments page (Program skills tab).
  */
+const auth = useAuthStore()
+const canEdit = computed(() => auth.role === 'admin')
 const settings = ref<RecommendationSettings | null>(null)
 const loading = ref(true)
 const notice = ref<string | null>(null)
@@ -135,7 +138,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
       <p class="mt-1 max-w-2xl text-sm text-ink/70">
         How the recommendation algorithms weigh a match. Each program’s skills are managed on the
         <RouterLink
-          to="/admin/assessments"
+          :to="`${auth.homeRoute}/assessments`"
           class="font-medium text-brand underline underline-offset-2 hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >Assessments</RouterLink
         >
@@ -171,6 +174,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
           </h2>
           <p class="mt-0.5 text-xs text-ink/70">
             Weights are normalised, so they don’t need to add up to 100.
+            <template v-if="!canEdit">Only the Admin can change them.</template>
           </p>
 
           <form class="mt-4 space-y-4" novalidate @submit.prevent="saveWeights">
@@ -186,6 +190,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                 :id="w.key"
                 v-model.number="form[w.key]"
                 type="range"
+                :disabled="!canEdit"
                 min="0"
                 max="100"
                 step="5"
@@ -206,10 +211,11 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                   id="proximity_zero_km"
                   v-model.number="form.proximity_zero_km"
                   type="number"
+                  :disabled="!canEdit"
                   min="10"
                   max="300"
                   :aria-invalid="formErrors.proximity_zero_km ? 'true' : undefined"
-                  class="mt-1.5 block h-11 w-full rounded-md border border-ink/25 px-3 text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+                  class="mt-1.5 block h-11 w-full rounded-md border border-ink/25 px-3 text-ink disabled:bg-canvas/60 focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
                 />
                 <p
                   class="mt-1 text-xs"
@@ -226,10 +232,11 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                   id="slot_saturation"
                   v-model.number="form.slot_saturation"
                   type="number"
+                  :disabled="!canEdit"
                   min="1"
                   max="50"
                   :aria-invalid="formErrors.slot_saturation ? 'true' : undefined"
-                  class="mt-1.5 block h-11 w-full rounded-md border border-ink/25 px-3 text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+                  class="mt-1.5 block h-11 w-full rounded-md border border-ink/25 px-3 text-ink disabled:bg-canvas/60 focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
                 />
                 <p
                   class="mt-1 text-xs"
@@ -240,7 +247,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
               </div>
             </div>
 
-            <div class="flex flex-wrap gap-3">
+            <div v-if="canEdit" class="flex flex-wrap gap-3">
               <button
                 type="submit"
                 :disabled="savingWeights"

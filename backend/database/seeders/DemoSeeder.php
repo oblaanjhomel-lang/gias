@@ -135,7 +135,7 @@ class DemoSeeder extends Seeder
 
         mt_srand(20261119); // same data on every run
 
-        $this->call([ProgramSeeder::class, SkillSeeder::class]);
+        $this->call([ProgramSeeder::class, InstituteSeeder::class, SkillSeeder::class, DemoDeanSeeder::class]);
         $this->passwordHash = Hash::make(self::PASSWORD); // hash once; the model cast keeps hashed values
 
         DB::transaction(function () {

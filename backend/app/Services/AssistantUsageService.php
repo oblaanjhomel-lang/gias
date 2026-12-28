@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\AssistantToolCall;
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,7 +18,7 @@ class AssistantUsageService
     /**
      * @return array{from: string, to: string, rows: list<array<string, mixed>>, totals: list<array<string, mixed>>}
      */
-    public function usage(?string $from, ?string $to): array
+    public function usage(User $viewer, ?string $from, ?string $to): array
     {
         $tz = config('gias.local_timezone', 'Asia/Manila');
         $toDate = $to ? CarbonImmutable::parse($to, $tz) : CarbonImmutable::now($tz);
@@ -26,9 +28,16 @@ class AssistantUsageService
         $range = [$fromDate->startOfDay()->setTimezone($appTz), $toDate->endOfDay()->setTimezone($appTz)];
         $day = "to_char((m.created_at at time zone '{$appTz}') at time zone '{$tz}', 'YYYY-MM-DD')";
 
+        // A dean sees the usage of their institute: its students, coordinators and dean.
+        $scope = $viewer->programScope();
+        $inScope = fn (Builder $q) => $q->where(fn (Builder $q) => $q
+            ->whereIn('u.program_id', $scope ?? [])
+            ->orWhere('u.institute_id', $viewer->institute_id ?? 0));
+
         $messages = DB::table('assistant_messages as m')
             ->join('assistant_conversations as c', 'c.id', '=', 'm.assistant_conversation_id')
             ->join('users as u', 'u.id', '=', 'c.user_id')
+            ->when($scope !== null, $inScope)
             ->whereBetween('m.created_at', $range)
             ->groupByRaw("{$day}, u.role")
             ->selectRaw(
@@ -45,6 +54,7 @@ class AssistantUsageService
             ->join('assistant_messages as m', 'm.id', '=', 't.assistant_message_id')
             ->join('assistant_conversations as c', 'c.id', '=', 'm.assistant_conversation_id')
             ->join('users as u', 'u.id', '=', 'c.user_id')
+            ->when($scope !== null, $inScope)
             ->where('t.status', AssistantToolCall::DENIED)
             ->whereBetween('t.created_at', $range)
             ->groupByRaw(str_replace('m.created_at', 't.created_at', $day).', u.role')

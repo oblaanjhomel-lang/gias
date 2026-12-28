@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Models\Program;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -25,6 +26,35 @@ class RecipientService
         return User::query()->where('role', UserRole::Admin)->where('status', UserStatus::Active)->get();
     }
 
+    /**
+     * Every active admin and dean: they all review Industry Partner registrations.
+     *
+     * @return Collection<int, User>
+     */
+    public function partnerReviewers(): Collection
+    {
+        return User::query()
+            ->whereIn('role', [UserRole::Admin, UserRole::Dean])
+            ->where('status', UserStatus::Active)
+            ->get();
+    }
+
+    /**
+     * Who oversees a program: every active admin, and the active dean of its institute.
+     *
+     * @return Collection<int, User>
+     */
+    public function programOverseers(?int $programId): Collection
+    {
+        $deans = $programId === null ? new Collection : User::query()
+            ->where('role', UserRole::Dean)
+            ->where('status', UserStatus::Active)
+            ->whereIn('institute_id', Program::query()->whereKey($programId)->select('institute_id'))
+            ->get();
+
+        return $this->activeAdmins()->merge($deans);
+    }
+
     public function programCoordinator(?int $programId): ?User
     {
         if ($programId === null) {
@@ -39,7 +69,8 @@ class RecipientService
     }
 
     /**
-     * The program's active coordinator, or every active admin when the program has none.
+     * The program's active coordinator, or its overseers (admins and the institute's
+     * dean) when it has none.
      *
      * @return Collection<int, User>
      */
@@ -47,27 +78,31 @@ class RecipientService
     {
         $coordinator = $this->programCoordinator($programId);
 
-        return $coordinator ? new Collection([$coordinator]) : $this->activeAdmins();
+        return $coordinator ? new Collection([$coordinator]) : $this->programOverseers($programId);
     }
 
     /**
      * Reviewers of a new registration and how the registrant should be told about them.
-     * Students: their program's coordinator (or the admins). Partners: the admins.
+     * Students: their program's coordinator (or its overseers). Partners: admins and deans.
      *
      * @return array{users: Collection<int, User>, label: string}
      */
     public function registrationReviewers(User $registrant): array
     {
-        $coordinator = $registrant->role === UserRole::Student ? $this->programCoordinator($registrant->program_id) : null;
+        if ($registrant->role !== UserRole::Student) {
+            return ['users' => $this->partnerReviewers(), 'label' => self::ADMIN];
+        }
+
+        $coordinator = $this->programCoordinator($registrant->program_id);
 
         return $coordinator
             ? ['users' => new Collection([$coordinator]), 'label' => self::PROGRAM_COORDINATOR]
-            : ['users' => $this->activeAdmins(), 'label' => self::ADMIN];
+            : ['users' => $this->programOverseers($registrant->program_id), 'label' => self::ADMIN];
     }
 
-    /** "/admin/{section}" for admins, "/coordinator/{section}" for coordinators. */
+    /** "/admin/{section}" for admins, "/dean/{section}" for deans, "/coordinator/{section}" for coordinators. */
     public function reviewPath(User $reviewer, string $section): string
     {
-        return ($reviewer->role === UserRole::Admin ? '/admin/' : '/coordinator/').$section;
+        return "/{$reviewer->role->value}/{$section}";
     }
 }

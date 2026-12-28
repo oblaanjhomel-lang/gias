@@ -122,7 +122,7 @@ class DeploymentMonitoringService
      */
     public function list(User $viewer, array $filters): array
     {
-        $isAdmin = $viewer->role === UserRole::Admin;
+        $isAdmin = $viewer->role->isAdminLevel();
         $search = trim($filters['search'] ?? '');
         $like = '%'.addcslashes($search, '%_\\').'%';
 
@@ -237,9 +237,9 @@ class DeploymentMonitoringService
                     )
                     : 'The final evaluation hasn’t been reviewed yet.']);
             }
-            if (($short || $finalMissing) && $actor->role !== UserRole::Admin) {
+            if (($short || $finalMissing) && ! $actor->role->isAdminLevel()) {
                 throw new AccessDeniedHttpException(
-                    'Only an Admin can complete a deployment below the required hours or without a reviewed final evaluation.',
+                    'Only an Admin or Dean can complete a deployment below the required hours or without a reviewed final evaluation.',
                 );
             }
 
@@ -344,18 +344,18 @@ class DeploymentMonitoringService
     // Scope helpers
 
     /**
-     * Deployments of students the viewer may monitor (admin: all; coordinator: own program).
-     * Shared with the evaluation services.
+     * Deployments of students the viewer may monitor (admin: all; dean: own institute;
+     * coordinator: own program). Shared with the evaluation services.
      *
      * @return Builder<Deployment>
      */
     public function inScope(User $viewer): Builder
     {
-        return Deployment::query()->when($viewer->role !== UserRole::Admin, fn (Builder $q) => $q->whereHas(
+        $scope = $viewer->programScope();
+
+        return Deployment::query()->when($scope !== null, fn (Builder $q) => $q->whereHas(
             'student.user',
-            fn (Builder $u) => $viewer->program_id !== null
-                ? $u->where('program_id', $viewer->program_id)
-                : $u->whereRaw('false'),
+            fn (Builder $u) => $u->whereIn('program_id', $scope),
         ));
     }
 

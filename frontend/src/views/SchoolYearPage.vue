@@ -2,14 +2,16 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { formatDate, plural } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
 import { useSchoolYearsStore } from '@/stores/schoolYears'
 
 /**
- * /admin/school-year: the current school year, past years, and starting a new one. Starting a
+ * /admin/school-year (and /dean/school-year, view only): the current school year, past years, and starting a new one. Starting a
  * new year archives the earlier year's students (except those still on an active placement,
  * who stay until it ends) and moves pending registrations into it.
  */
 const store = useSchoolYearsStore()
+const canStart = computed(() => useAuthStore().role === 'admin')
 const ayStart = ref<number | null>(null)
 const confirming = ref(false)
 const confirmError = ref<string | null>(null)
@@ -51,10 +53,10 @@ const th = 'px-4 py-2.5 font-medium'
     <div>
       <h1 class="font-serif text-[26px] leading-tight font-semibold text-ink">School year</h1>
       <p class="mt-1 max-w-2xl text-sm text-ink/70">
-        You decide when a new school year starts. Students register into the current school year,
-        and starting a new one archives the previous year’s students so they don’t carry over. The
-        semester inside the year follows the calendar (1st Semester Aug–Dec, 2nd Semester Jan–May,
-        Midyear Jun–Jul).
+        {{ canStart ? 'You decide' : 'The Admin decides' }} when a new school year starts. Students
+        register into the current school year, and starting a new one archives the previous year’s
+        students so they don’t carry over. The semester inside the year follows the calendar (1st
+        Semester Aug–Dec, 2nd Semester Jan–May, Midyear Jun–Jul).
       </p>
     </div>
 
@@ -126,6 +128,7 @@ const th = 'px-4 py-2.5 font-medium'
 
         <!-- Start a new one -->
         <section
+          v-if="canStart"
           class="rounded-[9px] border border-ink/10 bg-white p-5"
           aria-labelledby="start-title"
         >

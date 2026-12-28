@@ -24,6 +24,20 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: 'Evaluations', to: '/admin/evaluations' },
     { label: 'Analytics', to: '/admin/analytics' },
   ],
+  // Same pages as the Admin, limited to the dean’s institute.
+  dean: [
+    { label: 'Dashboard', to: '/dean' },
+    { label: 'User accounts', to: '/dean/accounts' },
+    { label: 'Approvals', to: '/dean/approvals', badge: 'pendingApprovals' },
+    { label: 'GIS map', to: '/dean/map' },
+    { label: 'Recommendations', to: '/dean/recommendations' },
+    { label: 'Assessments', to: '/dean/assessments' },
+    { label: 'Matching settings', to: '/dean/skills' },
+    { label: 'School year', to: '/dean/school-year' },
+    { label: 'All deployments', to: '/dean/monitoring' },
+    { label: 'Evaluations', to: '/dean/evaluations' },
+    { label: 'Analytics', to: '/dean/analytics' },
+  ],
   coordinator: [
     { label: 'Dashboard', to: '/coordinator' },
     { label: 'Student approvals', to: '/coordinator/approvals', badge: 'pendingApprovals' },

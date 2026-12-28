@@ -12,8 +12,8 @@ class UserPolicy
      * Approve / return a student's registration.
      *
      * Admin: any student. Coordinator: only students of their own program, and only while
-     * the coordinator is active. So a program with no active coordinator can only be
-     * handled by an Admin.
+     * the coordinator is active. Dean: students of their institute's programs. So a program
+     * with no active coordinator is handled by its Dean or an Admin.
      */
     public function reviewStudent(User $actor, User $student): bool
     {
@@ -22,7 +22,8 @@ class UserPolicy
 
     /**
      * See recommendations for, place, withdraw and rate a student. Same scope as reviewing:
-     * admin = every student; an active coordinator = students of their own program.
+     * admin = every student; an active dean = students of their institute's programs; an active
+     * coordinator = students of their own program.
      */
     public function manageStudent(User $actor, User $student): bool
     {
@@ -32,9 +33,8 @@ class UserPolicy
 
         return match ($actor->role) {
             UserRole::Admin => true,
-            UserRole::Coordinator => $actor->status === UserStatus::Active
-                && $actor->program_id !== null
-                && $actor->program_id === $student->program_id,
+            UserRole::Dean, UserRole::Coordinator => $actor->status === UserStatus::Active
+                && $actor->managesProgram($student->program_id),
             default => false,
         };
     }

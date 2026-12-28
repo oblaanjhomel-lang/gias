@@ -1,7 +1,8 @@
 // Mirrors backend DashboardService (GET /api/dashboard). Numbers only; the UI writes sentences.
 
 export interface AdminDashboard {
-  role: 'admin'
+  /** A dean's numbers cover their institute. */
+  role: 'admin' | 'dean'
   stats: {
     active_partners: number
     pending_partners: number

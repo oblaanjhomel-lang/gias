@@ -21,7 +21,8 @@ import {
 /** /coordinator/evaluations and /admin/evaluations (admin: Overview + Review tabs). */
 const auth = useAuthStore()
 const store = useEvaluationsStore()
-const isAdmin = computed(() => auth.role === 'admin')
+/** Admin, or a dean (limited to their institute). */
+const isAdmin = computed(() => auth.isAdminLevel)
 const tab = ref<'overview' | 'review'>('review')
 
 onMounted(async () => {

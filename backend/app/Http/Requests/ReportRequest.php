@@ -2,17 +2,16 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\UserRole;
 use Illuminate\Validation\Rule;
 
 /**
- * The partner directory is admin-only (403 for coordinators).
+ * The partner directory is for admins and deans (403 for coordinators).
  */
 class ReportRequest extends AnalyticsFilterRequest
 {
     public function authorize(): bool
     {
-        return $this->route('type') !== 'partners' || $this->user()?->role === UserRole::Admin;
+        return $this->route('type') !== 'partners' || $this->user()?->role->isAdminLevel();
     }
 
     /**

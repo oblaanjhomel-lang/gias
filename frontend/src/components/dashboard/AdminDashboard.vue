@@ -5,9 +5,12 @@ import ActionList from '@/components/dashboard/ActionList.vue'
 import DashboardFrame from '@/components/dashboard/DashboardFrame.vue'
 import TableCard from '@/components/dashboard/TableCard.vue'
 import { plural } from '@/lib/format'
+import { roleHome } from '@/config/roles'
 import type { AdminDashboard } from '@/types/dashboard'
 
 const props = defineProps<{ data: AdminDashboard }>()
+/** /admin or /dean */
+const base = computed(() => roleHome[props.data.role])
 
 const lede = computed(() => {
   const { pending_partners: pending, unlocated_partners: unlocated } = props.data.stats
@@ -29,25 +32,25 @@ const actions = computed(() => [
     label: 'Partner approvals',
     detail: 'Review new Industry Partner registrations',
     count: props.data.queue.pending_partner_approvals,
-    to: '/admin/approvals',
+    to: `${base.value}/approvals`,
   },
   {
     label: 'Addresses not located',
     detail: 'Place their pins on the map',
     count: props.data.queue.unlocated_partners,
-    to: '/admin/map',
+    to: `${base.value}/map`,
   },
   {
     label: 'Programs without a coordinator',
     detail: 'Create or reactivate an OJT Coordinator',
     count: props.data.queue.programs_without_coordinator,
-    to: '/admin/accounts',
+    to: `${base.value}/accounts`,
   },
   {
     label: 'Evaluations to review',
     detail: 'Submitted by Industry Partners',
     count: props.data.queue.evaluations_awaiting_review,
-    to: '/admin/evaluations',
+    to: `${base.value}/evaluations`,
   },
 ])
 </script>
@@ -86,7 +89,7 @@ const actions = computed(() => [
       <TableCard
         title="Partner saturation"
         subtitle="Active partners closest to full"
-        link-to="/admin/map"
+        :link-to="`${base}/map`"
       >
         <p v-if="data.saturation_top.length === 0" class="py-4 text-sm text-ink/65">
           No active partners with slots yet.

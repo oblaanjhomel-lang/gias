@@ -15,6 +15,6 @@ class AdminAssistantUsageController extends Controller
 
     public function __invoke(AssistantUsageRequest $request): AssistantUsageResource
     {
-        return new AssistantUsageResource($this->usageService->usage($request->validated('from'), $request->validated('to')));
+        return new AssistantUsageResource($this->usageService->usage($request->user(), $request->validated('from'), $request->validated('to')));
     }
 }

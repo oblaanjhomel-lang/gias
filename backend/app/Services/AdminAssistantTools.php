@@ -11,20 +11,21 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * GIAS Assistant tools for an ADMIN (system-wide, read-only). A program_code only narrows a
- * list; it never widens anything, because an admin's scope is already everything.
+ * GIAS Assistant tools for an ADMIN (system-wide) or a DEAN (their institute's programs),
+ * read-only. A program_code only narrows a list: a code outside the user's scope is refused.
  */
 class AdminAssistantTools extends AssistantToolset
 {
     public function __construct(
         private readonly AssistantRecordsService $records,
         private readonly ApprovalService $approvals,
+        private readonly ProgramService $programs,
     ) {}
 
     public function definitions(): array
     {
         return [
-            self::tool('search_students', 'Find students in any program by name or student number, optionally only one program or one situation (pending approval, not assessed, unplaced, overdue weekly report, evaluation awaiting review, closed deployment).', [
+            self::tool('search_students', 'Find students in any program you oversee by name or student number, optionally only one program or one situation (pending approval, not assessed, unplaced, overdue weekly report, evaluation awaiting review, closed deployment).', [
                 'query' => self::text('Part of a name or student number.'),
                 'program_code' => self::text('A program code such as BSIT.', 20),
                 'filter' => self::enum(AssistantRecordsService::STUDENT_FILTERS, 'Only students in this situation.'),
@@ -33,10 +34,10 @@ class AdminAssistantTools extends AssistantToolset
                 'student_number' => self::text('The student number, e.g. 2023-00123.', 30),
                 'month' => self::monthInput(),
             ], ['student_number']),
-            self::tool('get_program_summary', 'Counts for one program (by code), or for every program when no code is given: coordinator, pending approvals, not assessed, unplaced, active / overdue / completed / closed deployments, evaluations to review.', [
+            self::tool('get_program_summary', 'Counts for one program (by code), or for every program you oversee when no code is given: coordinator, pending approvals, not assessed, unplaced, active / overdue / completed / closed deployments, evaluations to review.', [
                 'program_code' => self::text('A program code such as BSIT. Leave out for all programs.', 20),
             ]),
-            self::tool('list_pending_partner_approvals', 'Industry Partner registrations waiting for the Admin\'s approval (oldest first).'),
+            self::tool('list_pending_partner_approvals', 'Industry Partner registrations waiting for approval (oldest first).'),
             self::tool('get_partner_summary', 'One Industry Partner by company name: account status, intern slots, accepted programs, active interns count and map (geocode) status.', [
                 'company_name' => self::text('The company name, or a unique part of it.', 150),
             ], ['company_name']),
@@ -46,7 +47,7 @@ class AdminAssistantTools extends AssistantToolset
     /** @return array<string, mixed> */
     protected function searchStudents(User $user, array $input): array
     {
-        $programId = isset($input['program_code']) ? $this->program($input['program_code'])->id : null;
+        $programId = isset($input['program_code']) ? $this->program($user, $input['program_code'])->id : null;
 
         return self::rows($this->records->searchStudents($user, $input['query'] ?? null, $input['filter'] ?? null, $programId));
     }
@@ -61,13 +62,13 @@ class AdminAssistantTools extends AssistantToolset
     protected function getProgramSummary(User $user, array $input): array
     {
         $programs = isset($input['program_code'])
-            ? collect([$this->program($input['program_code'])])
-            : Program::query()->orderBy('code')->get();
+            ? collect([$this->program($user, $input['program_code'])])
+            : $this->programs->managedBy($user);
 
         return [
             'programs' => $programs->map(fn (Program $p) => $this->records->programStats($p))->values()->all(),
             'open_partner_slots_all_programs' => $this->records->openPartnerSlots(),
-            'link' => '/admin/analytics',
+            'link' => "/{$user->role->value}/analytics",
         ];
     }
 
@@ -80,7 +81,7 @@ class AdminAssistantTools extends AssistantToolset
             'city' => $p->city,
             'province' => $p->province->value,
             'registered_on' => $p->user?->created_at?->toDateString(),
-            'link' => '/admin/approvals',
+            'link' => "/{$user->role->value}/approvals",
         ]);
 
         return ['rows' => $rows->take(self::maxRows())->all(), 'total' => $page->total(), 'truncated' => $page->total() > $rows->count()];
@@ -111,13 +112,13 @@ class AdminAssistantTools extends AssistantToolset
             'active_interns' => $partner->deployments()->where('status', DeploymentStatus::Active)->count(),
             'accepted_programs' => $partner->programs->sortBy('code')->pluck('code')->values()->all(),
             'geocode_status' => $partner->geocode_status->value,
-            'link' => '/admin/accounts',
+            'link' => "/{$user->role->value}/accounts",
         ];
     }
 
-    private function program(string $code): Program
+    private function program(User $user, string $code): Program
     {
-        return Program::query()->whereRaw('lower(code) = ?', [mb_strtolower(trim($code))])->first()
+        return $this->programs->managedBy($user)->first(fn (Program $p) => mb_strtolower($p->code) === mb_strtolower(trim($code)))
             ?? self::fail("There is no program with the code {$code}.");
     }
 }

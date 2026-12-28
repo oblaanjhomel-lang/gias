@@ -16,7 +16,11 @@ import type { AnalyticsOverview, ReportFormat, ReportType } from '@/types/analyt
 
 const store = useAnalyticsStore()
 const auth = useAuthStore()
-const isAdmin = computed(() => auth.role === 'admin')
+/** Admin, or a dean (limited to their institute). */
+const isAdmin = computed(() => auth.isAdminLevel)
+const allProgramsLabel = computed(() =>
+  auth.user?.institute ? `All ${auth.user.institute.code} programs` : 'All programs',
+)
 const programs = ref<Program[]>([])
 
 onMounted(async () => {
@@ -24,7 +28,7 @@ onMounted(async () => {
   if (!store.data) void store.fetch()
   if (isAdmin.value) {
     try {
-      programs.value = await programsApi.list()
+      programs.value = await programsApi.listManaged()
     } catch {
       // The program filter just stays at "All programs".
     }
@@ -220,7 +224,7 @@ const selectClass =
           :value="store.filters.program_id"
           @change="onProgram"
         >
-          <option value="">All programs</option>
+          <option value="">{{ allProgramsLabel }}</option>
           <option v-for="program in programs" :key="program.id" :value="String(program.id)">
             {{ program.code }}
           </option>

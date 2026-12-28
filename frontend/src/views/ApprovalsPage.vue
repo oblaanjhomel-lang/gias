@@ -11,7 +11,8 @@ import type { ApprovalStatus, ApprovalTab, PartnerDocument } from '@/types/appro
 /** /admin/approvals (partners + students) and /coordinator/approvals (own program's students). */
 const auth = useAuthStore()
 const store = useApprovalsStore()
-const isAdmin = computed(() => auth.role === 'admin')
+/** Admin, or a dean (limited to their institute). */
+const isAdmin = computed(() => auth.isAdminLevel)
 
 onMounted(() => {
   store.$reset()
@@ -164,8 +165,9 @@ const emptyMessage = computed(() => {
         </h1>
         <p class="mt-1 max-w-2xl text-sm text-ink/70">
           <template v-if="isAdmin">
-            Review self-registered Industry Partners and Students. Approved accounts can sign in
-            right away.
+            Review self-registered Industry Partners and
+            {{ auth.user?.institute ? `${auth.user.institute.code} students` : 'Students' }}.
+            Approved accounts can sign in right away.
           </template>
           <template v-else>
             Review students who registered for your program. Approved students can sign in right

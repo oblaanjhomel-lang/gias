@@ -504,7 +504,7 @@ const notice = 'rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 t
             </p>
             <p v-if="confirming === 'reopen'" :id="`${uid}-reopen-warning`" :class="notice">
               The Industry Partner will regain access to {{ d.student.name }}’s records until the
-              deployment closes again. Admins are notified.
+              deployment closes again. The Admin and the program’s Dean are notified.
             </p>
             <p v-if="confirming === 'closeNow'" :class="notice">
               The Industry Partner will lose access to {{ d.student.name }}’s records.

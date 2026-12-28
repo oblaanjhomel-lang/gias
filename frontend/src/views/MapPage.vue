@@ -15,7 +15,7 @@ import type { LatLng } from '@/types/map'
 const auth = useAuthStore()
 const store = useMapStore()
 const role = computed(() => auth.role!)
-const isNetwork = computed(() => role.value === 'admin' || role.value === 'coordinator')
+const isNetwork = computed(() => auth.isAdminLevel || role.value === 'coordinator')
 
 const map = ref<InstanceType<typeof GiasMap> | null>(null)
 
@@ -31,7 +31,7 @@ onMounted(() => {
 // Which markers can be dragged right now
 const draggableIds = computed<number[]>(() => {
   if (!store.editMode) return []
-  if (role.value === 'admin') return store.features.map((f) => f.id)
+  if (auth.isAdminLevel) return store.features.map((f) => f.id)
   if (role.value === 'partner') return store.features.map((f) => f.id) // only their own is returned
   return []
 })
@@ -119,7 +119,7 @@ const barButton =
 
         <NetworkPanel
           v-if="isNetwork"
-          :is-admin="role === 'admin'"
+          :is-admin="auth.isAdminLevel"
           @focus="focus"
           @place="startPlacing"
         />

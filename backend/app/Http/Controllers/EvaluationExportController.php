@@ -15,6 +15,6 @@ class EvaluationExportController extends Controller
 
     public function __invoke(EvaluationExportRequest $request): StreamedResponse
     {
-        return $this->reportService->exportCsv($request->evaluationType());
+        return $this->reportService->exportCsv($request->user(), $request->evaluationType());
     }
 }

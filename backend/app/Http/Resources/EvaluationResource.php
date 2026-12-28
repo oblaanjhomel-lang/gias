@@ -25,7 +25,7 @@ class EvaluationResource extends JsonResource
     public function toArray(Request $request): array
     {
         $role = $request->user()?->role;
-        $isReviewer = in_array($role, [UserRole::Admin, UserRole::Coordinator], true);
+        $isReviewer = in_array($role, [UserRole::Admin, UserRole::Dean, UserRole::Coordinator], true);
         $hideContent = $isReviewer && $this->status === EvaluationStatus::Draft;
 
         $data = [

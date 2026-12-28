@@ -22,12 +22,12 @@ const navItems = computed(() =>
   ),
 )
 
-// Pending-approval badge (admin: partners + students; coordinator: their program's students).
+// Pending-approval badge (admin and dean: partners + students; coordinator: their program's students).
 const approvals = useApprovalsStore()
 const badgeCount = computed(() => approvals.totalPending)
 
 onMounted(() => {
-  if (auth.role === 'admin' || auth.role === 'coordinator') void approvals.refreshCounts()
+  if (auth.isAdminLevel || auth.role === 'coordinator') void approvals.refreshCounts()
 })
 
 // Unread notifications: polled while the signed-in shell is mounted (stops on sign-out / 401).
@@ -124,7 +124,10 @@ async function signOut(): Promise<void> {
             </span>
             <div class="leading-tight">
               <p class="text-sm font-medium text-ink">{{ auth.user?.name }}</p>
-              <p class="font-mono text-[11px] text-ink/70">{{ roleLabel }}</p>
+              <p class="font-mono text-[11px] text-ink/70">
+                {{ roleLabel
+                }}<template v-if="auth.user?.institute"> · {{ auth.user.institute.code }}</template>
+              </p>
             </div>
           </div>
 

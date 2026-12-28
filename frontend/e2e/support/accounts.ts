@@ -11,6 +11,8 @@ const env = e2eEnv()
  */
 export const ACCOUNTS = {
   admin: { email: env.ADMIN_EMAIL ?? '', password: env.ADMIN_PASSWORD ?? '', home: '/admin' },
+  /** Victor Alinsug, Dean of the Institute of Computing (BSIS, BSIT). */
+  dean: { email: 'demo.dean.ic@dnsc.edu.ph', password: 'password', home: '/dean' },
   coordinator: {
     email: 'demo.coordinator.bsedeng@dnsc.edu.ph',
     password: 'password',

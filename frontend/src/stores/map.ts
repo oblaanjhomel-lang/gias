@@ -83,10 +83,11 @@ export const useMapStore = defineStore('map', {
         }
 
         const tasks: Promise<unknown>[] = [this.fetchFeatures(true)]
-        if (role === 'admin' || role === 'coordinator') {
+        const adminLevel = role === 'admin' || role === 'dean'
+        if (adminLevel || role === 'coordinator') {
           tasks.push(this.fetchSummary(true), this.loadPrograms())
         }
-        if (role === 'admin') tasks.push(this.fetchUnlocated(true))
+        if (adminLevel) tasks.push(this.fetchUnlocated(true))
         if (role === 'student') tasks.push(this.fetchNearby(true))
         await Promise.all(tasks)
       } catch (e) {
@@ -142,7 +143,10 @@ export const useMapStore = defineStore('map', {
     },
 
     async loadPrograms(): Promise<void> {
-      if (this.programs.length === 0) this.programs = await programsApi.list()
+      if (this.programs.length > 0) return
+      this.programs = await (this.role === 'coordinator'
+        ? programsApi.list()
+        : programsApi.listManaged())
     },
 
     // Filters
@@ -214,8 +218,9 @@ export const useMapStore = defineStore('map', {
         this.pendingMove = null
 
         // A new location changes the "needs location" list and coverage.
-        if (this.role === 'admin') void this.fetchUnlocated()
-        if (this.role === 'admin' || this.role === 'coordinator') void this.fetchSummary()
+        const adminLevel = this.role === 'admin' || this.role === 'dean'
+        if (adminLevel) void this.fetchUnlocated()
+        if (adminLevel || this.role === 'coordinator') void this.fetchSummary()
         return true
       } catch (e) {
         this.saveError = errorMessage(e, 'Could not save the location.')

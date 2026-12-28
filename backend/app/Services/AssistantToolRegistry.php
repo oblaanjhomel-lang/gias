@@ -31,6 +31,7 @@ class AssistantToolRegistry
         'coordinator' => CoordinatorAssistantTools::class,
         'partner' => PartnerAssistantTools::class,
         'admin' => AdminAssistantTools::class,
+        'dean' => AdminAssistantTools::class, // same tools, held to the dean's institute by programScope()
     ];
 
     /**

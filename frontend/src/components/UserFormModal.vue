@@ -9,15 +9,17 @@ import {
   PROVINCES,
   type AccountTab,
   type Coordinator,
+  type Dean,
   type IndustryPartner,
   type ManagedStatus,
   type Province,
 } from '@/types/accounts'
 
-/** Add/Edit an OJT Coordinator or Industry Partner. Mount with v-if while open. */
+/** Add/Edit a Dean, OJT Coordinator or Industry Partner. Mount with v-if while open. */
 const props = defineProps<{
   kind: AccountTab
   /** The record to edit (matching `kind`), or null to create. */
+  dean?: Dean | null
   coordinator?: Coordinator | null
   partner?: IndustryPartner | null
 }>()
@@ -31,19 +33,22 @@ const emit = defineEmits<{
 const store = useAccountsStore()
 const uid = useId()
 
-const isCoordinator = computed(() => props.kind === 'coordinators')
-const record = computed(() => (isCoordinator.value ? props.coordinator : props.partner) ?? null)
+const isDean = computed(() => props.kind === 'deans')
+const isPartner = computed(() => props.kind === 'partners')
+const record = computed(
+  () => (isDean.value ? props.dean : isPartner.value ? props.partner : props.coordinator) ?? null,
+)
 const isEdit = computed(() => record.value !== null)
 
 const title = computed(() => {
-  const what = isCoordinator.value ? 'OJT Coordinator' : 'Industry Partner'
+  const what = isDean.value ? 'Dean' : isPartner.value ? 'Industry Partner' : 'OJT Coordinator'
   return `${isEdit.value ? 'Edit' : 'Add'} ${what}`
 })
 
 const subtitle = computed(() => {
-  if (isCoordinator.value) {
+  if (!isPartner.value) {
     return isEdit.value
-      ? 'Update the account details and program assignment.'
+      ? `Update the account details and ${isDean.value ? 'institute' : 'program'} assignment.`
       : 'Creates a DNSC staff account and emails a set-password link.'
   }
   return isEdit.value
@@ -56,8 +61,9 @@ const subtitle = computed(() => {
 const originalStatus = record.value?.status ?? 'active'
 
 const form = reactive({
-  // coordinator
-  name: props.coordinator?.name ?? '',
+  // dean and coordinator
+  name: props.dean?.name ?? props.coordinator?.name ?? '',
+  institute_id: props.dean?.institute ? String(props.dean.institute.id) : '',
   program_id: props.coordinator?.program ? String(props.coordinator.program.id) : '',
   // partner
   company_name: props.partner?.company_name ?? '',
@@ -78,6 +84,15 @@ const submitting = ref(false)
 
 const programOptions = computed<SelectOption[]>(() =>
   store.programs.map((p) => ({ value: String(p.id), label: `${p.code} — ${p.name}` })),
+)
+const instituteOptions = computed<SelectOption[]>(() =>
+  store.institutes.map((i) => ({ value: String(i.id), label: `${i.code} — ${i.name}` })),
+)
+/** What the chosen institute covers. */
+const institutePrograms = computed(() =>
+  (store.institutes.find((i) => String(i.id) === form.institute_id)?.programs ?? [])
+    .map((p) => p.code)
+    .join(', '),
 )
 const provinceOptions: SelectOption[] = PROVINCES.map((p) => ({ value: p, label: p }))
 const statusOptions = computed<SelectOption[]>(() => [
@@ -102,7 +117,8 @@ async function submit(): Promise<void> {
   formError.value = null
 
   try {
-    emit('saved', isCoordinator.value ? await saveCoordinator() : await savePartner())
+    const save = isDean.value ? saveDean : isPartner.value ? savePartner : saveCoordinator
+    emit('saved', await save())
   } catch (e) {
     const fields = validationErrors(e)
     if (fields) {
@@ -114,6 +130,22 @@ async function submit(): Promise<void> {
   } finally {
     submitting.value = false
   }
+}
+
+async function saveDean(): Promise<string> {
+  const payload = {
+    name: form.name.trim(),
+    email: form.email.trim(),
+    institute_id: form.institute_id ? Number(form.institute_id) : null,
+    ...changedStatus(),
+  }
+
+  if (props.dean) {
+    const saved = await store.updateDean(props.dean.id, payload)
+    return `Saved changes to ${saved.name}.`
+  }
+  const created = await store.createDean(payload)
+  return `Created ${created.name}. A set-password link was sent to ${created.email}.`
 }
 
 async function saveCoordinator(): Promise<string> {
@@ -201,7 +233,7 @@ const field = (name: string) => `${uid}-${name}`
             aria-hidden="true"
             class="grid size-10 shrink-0 place-items-center rounded-md border border-white/30 bg-white/15 font-mono text-sm font-medium"
           >
-            {{ isCoordinator ? 'OC' : 'IP' }}
+            {{ isDean ? 'ID' : isPartner ? 'IP' : 'OC' }}
           </span>
           <div class="min-w-0 flex-1">
             <h2 :id="titleId" class="font-serif text-xl leading-tight font-semibold">
@@ -229,8 +261,8 @@ const field = (name: string) => `${uid}-${name}`
               {{ formError }}
             </div>
 
-            <!-- OJT Coordinator -->
-            <template v-if="isCoordinator">
+            <!-- Dean or OJT Coordinator -->
+            <template v-if="!isPartner">
               <fieldset class="space-y-4">
                 <legend
                   class="mb-3 font-mono text-[11px] font-medium tracking-[0.08em] text-ink/70 uppercase"
@@ -264,6 +296,16 @@ const field = (name: string) => `${uid}-${name}`
                 </legend>
                 <div class="grid gap-4" :class="isEdit ? 'sm:grid-cols-[1fr_10rem]' : ''">
                   <SelectField
+                    v-if="isDean"
+                    :id="field('institute')"
+                    v-model="form.institute_id"
+                    label="Institute"
+                    placeholder="Select an institute"
+                    :options="instituteOptions"
+                    :error="errors.institute_id"
+                  />
+                  <SelectField
+                    v-else
                     :id="field('program')"
                     v-model="form.program_id"
                     label="Program"
@@ -280,6 +322,9 @@ const field = (name: string) => `${uid}-${name}`
                     :error="errors.status"
                   />
                 </div>
+                <p v-if="isDean && institutePrograms" class="text-xs text-ink/70">
+                  Programs: {{ institutePrograms }}
+                </p>
               </fieldset>
             </template>
 

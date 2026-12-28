@@ -9,7 +9,7 @@ import StudentDashboard from '@/components/dashboard/StudentDashboard.vue'
 import { errorMessage } from '@/lib/apiErrors'
 import type { Dashboard } from '@/types/dashboard'
 
-// Shared by /admin, /coordinator, /partner and /student: the API returns the role's numbers.
+// Shared by /admin, /dean, /coordinator, /partner and /student: the API returns the role's numbers.
 const data = ref<Dashboard | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -62,9 +62,9 @@ onMounted(load)
   </div>
 
   <template v-else-if="data">
-    <AdminDashboard v-if="data.role === 'admin'" :data="data" />
+    <AdminDashboard v-if="data.role === 'admin' || data.role === 'dean'" :data="data" />
     <CoordinatorDashboard v-else-if="data.role === 'coordinator'" :data="data" />
     <PartnerDashboard v-else-if="data.role === 'partner'" :data="data" />
-    <StudentDashboard v-else :data="data" />
+    <StudentDashboard v-else-if="data.role === 'student'" :data="data" />
   </template>
 </template>

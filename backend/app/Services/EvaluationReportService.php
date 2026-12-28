@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Evaluation reporting. Aggregates run in SQL over the jsonb ratings (no row-by-row loading).
- * Scope: coordinator = own program; admin = all.
+ * Scope: coordinator = own program; dean = own institute; admin = all.
  * "Evaluated" means submitted or reviewed (drafts and returned ones don't count).
  */
 class EvaluationReportService
@@ -76,9 +76,9 @@ class EvaluationReportService
     }
 
     /**
-     * Admin CSV for one evaluation type.
+     * CSV for one evaluation type (admin: all; dean: own institute).
      */
-    public function exportCsv(EvaluationType $type): StreamedResponse
+    public function exportCsv(User $viewer, EvaluationType $type): StreamedResponse
     {
         $criteria = EvaluationService::criteria();
 
@@ -87,9 +87,10 @@ class EvaluationReportService
             array_merge(['student', 'student_number', 'program', 'partner', 'type'], array_values($criteria), [
                 'partner_mean', 'coordinator_rating', 'final_rating', 'status', 'reviewed_at',
             ]),
-            function () use ($type, $criteria) {
+            function () use ($viewer, $type, $criteria) {
                 $rows = Evaluation::query()
                     ->where('type', $type)
+                    ->whereIn('deployment_id', $this->monitoring->inScope($viewer)->select('deployments.id'))
                     ->with(['deployment.student.user.program', 'deployment.industryPartner'])
                     ->orderBy('id')
                     ->lazy();

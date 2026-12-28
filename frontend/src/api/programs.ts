@@ -7,7 +7,13 @@ export async function list(): Promise<Program[]> {
   return data.data
 }
 
-/** Coordinator: own program (programId null); admin: the chosen program. */
+/** Admin: every program; dean: their institute's. */
+export async function listManaged(): Promise<Program[]> {
+  const { data } = await http.get<{ data: Program[] }>('/api/admin/programs')
+  return data.data
+}
+
+/** Coordinator: own program (programId null); admin and dean: the chosen program. */
 export async function getPlacementMethod(programId: number | null): Promise<PlacementMethodState> {
   const { data } = await http.get<{ data: PlacementMethodState }>('/api/placement-method', {
     params: programId === null ? {} : { program_id: programId },

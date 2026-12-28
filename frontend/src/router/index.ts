@@ -244,6 +244,73 @@ const router = createRouter({
           component: AnalyticsPage,
           meta: { roles: ['coordinator'], title: 'Analytics' },
         },
+        // Institute Dean: the Admin's pages, limited to their institute by the API
+        {
+          path: 'dean',
+          name: 'dean',
+          component: DashboardPage,
+          meta: { roles: ['dean'], title: 'Dashboard' },
+        },
+        {
+          path: 'dean/accounts',
+          name: 'dean-accounts',
+          component: () => import('@/views/AccountsPage.vue'),
+          meta: { roles: ['dean'], title: 'User accounts' },
+        },
+        {
+          path: 'dean/approvals',
+          name: 'dean-approvals',
+          component: ApprovalsPage,
+          meta: { roles: ['dean'], title: 'Approvals' },
+        },
+        {
+          path: 'dean/map',
+          name: 'dean-map',
+          component: MapPage,
+          meta: { roles: ['dean'], title: 'GIS map', fullBleed: true },
+        },
+        {
+          path: 'dean/recommendations',
+          name: 'dean-recommendations',
+          component: RecommendationsPage,
+          meta: { roles: ['dean'], title: 'Placement recommendations' },
+        },
+        {
+          path: 'dean/skills',
+          name: 'dean-skills',
+          component: () => import('@/views/SkillsAdminPage.vue'),
+          meta: { roles: ['dean'], title: 'Matching settings' },
+        },
+        {
+          path: 'dean/school-year',
+          name: 'dean-school-year',
+          component: () => import('@/views/SchoolYearPage.vue'),
+          meta: { roles: ['dean'], title: 'School year' },
+        },
+        {
+          path: 'dean/assessments',
+          name: 'dean-assessments',
+          component: AssessmentsPage,
+          meta: { roles: ['dean'], title: 'Assessments' },
+        },
+        {
+          path: 'dean/monitoring',
+          name: 'dean-monitoring',
+          component: MonitoringPage,
+          meta: { roles: ['dean'], title: 'All deployments' },
+        },
+        {
+          path: 'dean/evaluations',
+          name: 'dean-evaluations',
+          component: EvaluationsPage,
+          meta: { roles: ['dean'], title: 'Evaluations' },
+        },
+        {
+          path: 'dean/analytics',
+          name: 'dean-analytics',
+          component: AnalyticsPage,
+          meta: { roles: ['dean'], title: 'Analytics' },
+        },
         {
           // Every role; reached from the bell panel (not in the side nav).
           path: 'notifications',

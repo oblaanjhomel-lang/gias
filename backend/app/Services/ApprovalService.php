@@ -17,8 +17,8 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Review queues for self-registered Students (admin + their program's coordinator)
- * and Industry Partners (admin only). Who may act on a given student is decided by
+ * Review queues for self-registered Students (admin, their institute's dean, their program's
+ * coordinator) and Industry Partners (admin, dean). Who may act on a given student is decided by
  * UserPolicy::reviewStudent (route `can` middleware); the lists apply the same scope.
  */
 class ApprovalService
@@ -34,7 +34,7 @@ class ApprovalService
     {
         return [
             'students_pending' => $this->studentsVisibleTo($actor)->where('status', UserStatus::Pending)->count(),
-            'partners_pending' => $actor->role === UserRole::Admin
+            'partners_pending' => $actor->role->isAdminLevel()
                 ? User::query()->where('role', UserRole::Partner)->where('status', UserStatus::Pending)->count()
                 : 0,
         ];
@@ -179,17 +179,17 @@ class ApprovalService
     }
 
     /**
-     * Students the actor may review: all for an admin, own program for a coordinator.
+     * Students the actor may review: all for an admin, own institute for a dean, own program for a coordinator.
      *
      * @return Builder<User>
      */
     private function studentsVisibleTo(User $actor): Builder
     {
+        $scope = $actor->programScope();
+
         return User::query()
             ->where('role', UserRole::Student)
-            ->when($actor->role !== UserRole::Admin, fn (Builder $q) => $actor->program_id !== null
-                ? $q->where('program_id', $actor->program_id)
-                : $q->whereRaw('false'));
+            ->when($scope !== null, fn (Builder $q) => $q->whereIn('program_id', $scope));
     }
 
     private function partnerProfile(User $partner): IndustryPartner

@@ -51,7 +51,7 @@ class AuthService
 
         $user->forceFill(['last_login_at' => now()])->save();
 
-        return $user->load('program');
+        return $user->load(['program', 'institute']);
     }
 
     public function logout(): void
@@ -64,7 +64,7 @@ class AuthService
 
     public function me(User $user): User
     {
-        return $user->load('program');
+        return $user->load(['program', 'institute']);
     }
 
     /**

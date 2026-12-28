@@ -20,9 +20,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Read-only student and program lookups shared by the coordinator and admin assistant tools.
+ * Read-only student and program lookups shared by the coordinator and admin / dean assistant tools.
  * Scope ALWAYS comes from the viewer (UserPolicy::manageStudent rules): a coordinator sees only
- * their own program, an admin everything. A student outside that scope is "not found".
+ * their own program, a dean their institute's, an admin everything. A student outside that scope is "not found".
  */
 class AssistantRecordsService
 {
@@ -36,18 +36,21 @@ class AssistantRecordsService
     ) {}
 
     /**
-     * Students the viewer may manage (admin: all; active coordinator: own program).
+     * Students the viewer may manage (admin: all; active dean: own institute; active coordinator: own program).
      *
      * @return Builder<Student>
      */
     public function studentsInScope(User $viewer): Builder
     {
+        $scope = match ($viewer->role) {
+            UserRole::Admin => null,
+            UserRole::Dean, UserRole::Coordinator => $viewer->status === UserStatus::Active ? $viewer->programScope() : [],
+            default => [],
+        };
+
         return Student::query()->whereHas('user', fn (Builder $u) => $u
             ->where('role', UserRole::Student)
-            ->when($viewer->role !== UserRole::Admin, fn (Builder $u) => $viewer->role === UserRole::Coordinator
-                && $viewer->status === UserStatus::Active && $viewer->program_id !== null
-                    ? $u->where('program_id', $viewer->program_id)
-                    : $u->whereRaw('false')));
+            ->when($scope !== null, fn (Builder $u) => $u->whereIn('program_id', $scope)));
     }
 
     /**
@@ -212,6 +215,6 @@ class AssistantRecordsService
 
     private function prefix(User $viewer): string
     {
-        return $viewer->role === UserRole::Admin ? '/admin' : '/coordinator';
+        return "/{$viewer->role->value}";
     }
 }
