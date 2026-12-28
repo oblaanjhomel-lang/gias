@@ -9,6 +9,7 @@ use App\Events\RegistrationReturned;
 use App\Models\IndustryPartner;
 use App\Models\PartnerDocument;
 use App\Models\User;
+use App\Support\SelectedSchoolYear;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +18,8 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Review queues for self-registered Students (admin + their program's coordinator)
- * and Industry Partners (admin only). Who may act on a given student is decided by
+ * Review queues for self-registered Students (admin, their institute's dean, their program's
+ * coordinator) and Industry Partners (admin, dean). Who may act on a given student is decided by
  * UserPolicy::reviewStudent (route `can` middleware); the lists apply the same scope.
  */
 class ApprovalService
@@ -38,13 +39,15 @@ class ApprovalService
         return [
             'face_enrolments_pending' => $this->faceEnrolments->pendingCount($actor),
             'students_pending' => $this->studentsVisibleTo($actor)->where('status', UserStatus::Pending)->count(),
-            'partners_pending' => $actor->role === UserRole::Admin
+            'partners_pending' => $actor->role->isAdminLevel()
                 ? User::query()->where('role', UserRole::Partner)->where('status', UserStatus::Pending)->count()
                 : 0,
         ];
     }
 
     /**
+     * A past school year: its students. "approved" = everyone who was let in, archived since or not.
+     *
      * @param  array{status?: string|null, search?: string|null}  $filters
      * @return LengthAwarePaginator<int, User>
      */
@@ -52,10 +55,14 @@ class ApprovalService
     {
         $search = trim($filters['search'] ?? '');
         $like = $this->accounts->containsPattern($search);
+        $past = SelectedSchoolYear::past();
+        $status = $filters['status'] ?? ($past === null ? UserStatus::Pending->value : 'approved');
 
         return $this->studentsVisibleTo($actor)
             ->with(['student.latestFaceEnrolment', 'program'])
-            ->where('status', $filters['status'] ?? UserStatus::Pending->value)
+            ->whereIn('status', $status === 'approved' ? [UserStatus::Active, UserStatus::Inactive] : [$status])
+            ->when($past !== null, fn (Builder $q) => $q
+                ->whereHas('student', fn (Builder $s) => SelectedSchoolYear::limitStudents($s, $past)))
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
                 ->whereLike('name', $like)
                 ->orWhereLike('email', $like)
@@ -185,17 +192,17 @@ class ApprovalService
     }
 
     /**
-     * Students the actor may review: all for an admin, own program for a coordinator.
+     * Students the actor may review: all for an admin, own institute for a dean, own program for a coordinator.
      *
      * @return Builder<User>
      */
     private function studentsVisibleTo(User $actor): Builder
     {
+        $scope = $actor->programScope();
+
         return User::query()
             ->where('role', UserRole::Student)
-            ->when($actor->role !== UserRole::Admin, fn (Builder $q) => $actor->program_id !== null
-                ? $q->where('program_id', $actor->program_id)
-                : $q->whereRaw('false'));
+            ->when($scope !== null, fn (Builder $q) => $q->whereIn('program_id', $scope));
     }
 
     private function partnerProfile(User $partner): IndustryPartner

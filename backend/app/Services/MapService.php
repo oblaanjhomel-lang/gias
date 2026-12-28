@@ -9,7 +9,9 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\IndustryPartner;
 use App\Models\User;
+use App\Support\SelectedSchoolYear;
 use Clickbar\Magellan\Data\Geometries\Point;
+use Illuminate\Contracts\Database\Query\Builder as AnyBuilder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -23,6 +25,9 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * user-supplied values are never concatenated into SQL.
  *
  * filled = a partner's ACTIVE deployments; open = max(intern_slots − filled, 0).
+ * In a past school year the map shows the partners that hosted interns that year (whatever their
+ * status now): filled = interns hosted then, no open slots, saturation "past". Only the viewer's
+ * own students count there (admin: all; dean: own institute; coordinator: own program).
  */
 class MapService
 {
@@ -43,8 +48,9 @@ class MapService
 
     /**
      * GeoJSON FeatureCollection of Industry Partners for the viewer's role:
-     *  - admin: active + pending, with contact fields
+     *  - admin, dean: active + pending, with contact fields
      *  - coordinator: active, with contact fields
+     *    (admin, dean, coordinator in a past school year: every partner that hosted their students then)
      *  - student: active with open slots; no contact fields, no interns_by_program
      *  - partner: only their own feature (geometry null if not located yet)
      *
@@ -54,32 +60,34 @@ class MapService
     public function partnersGeoJson(User $viewer, array $filters): array
     {
         $isPartner = $viewer->role === UserRole::Partner;
-        $statuses = $viewer->role === UserRole::Admin
+        $past = SelectedSchoolYear::past() !== null;
+        $statuses = $viewer->role->isAdminLevel()
             ? [UserStatus::Active, UserStatus::Pending]
             : [UserStatus::Active];
 
-        $partners = $this->partnersQuery()
+        $partners = $this->partnersQuery($viewer)
             ->whereHas('user', fn (Builder $q) => $q
                 ->where('role', UserRole::Partner)
                 ->when(
                     $isPartner,
                     fn (Builder $q) => $q->whereKey($viewer->id),
-                    fn (Builder $q) => $q->whereIn('status', $statuses),
+                    fn (Builder $q) => $q->when(! $past, fn (Builder $q) => $q->whereIn('status', $statuses)),
                 ))
+            ->when($past, fn (Builder $q) => $q->whereHas('deployments', fn (Builder $d) => $this->hosted($d, $viewer)))
             ->when(! $isPartner, fn (Builder $q) => $q->whereNotNull('location'))
             ->when($filters['province'] ?? null, fn (Builder $q, string $province) => $q->where('province', $province))
             ->when($filters['program_id'] ?? null, fn (Builder $q, int|string $programId) => $q->whereHas(
-                'activeDeployments',
-                fn (Builder $d) => $d->whereHas('student.user', fn (Builder $u) => $u->where('program_id', (int) $programId)),
+                'deployments',
+                fn (Builder $d) => $d->tap(fn (Builder $d) => $this->hosted($d, $viewer))->whereHas('student.user', fn (Builder $u) => $u->where('program_id', (int) $programId)),
             ))
             ->orderBy('company_name')
             ->get();
 
         $internsByProgram = $viewer->role === UserRole::Student
             ? collect()
-            : $this->internsByProgram($partners->modelKeys());
+            : $this->internsByProgram($partners->modelKeys(), $viewer);
 
-        $saturation = array_values(array_filter((array) ($filters['saturation'] ?? [])));
+        $saturation = array_values(array_filter($past ? [] : (array) ($filters['saturation'] ?? [])));
 
         $features = $partners
             ->map(fn (IndustryPartner $p) => $this->feature($p, $viewer, $internsByProgram->get($p->id, [])))
@@ -109,11 +117,11 @@ class MapService
     }
 
     /**
-     * Admin: any partner. Partner: only their own pin. Coordinates are validated against
+     * Admin, dean: any partner. Partner: only their own pin. Coordinates are validated against
      * config('gias.region_bounds') by UpdatePartnerLocationRequest. Returns the updated feature.
      *
-     * A partner placing their own pin confirms it as their site; a pin moved by the admin
-     * is unconfirmed until the partner confirms it again.
+     * A partner placing their own pin confirms it as their site; a pin moved by an admin
+     * or dean is unconfirmed until the partner confirms it again.
      *
      * @return array<string, mixed>
      */
@@ -121,7 +129,7 @@ class MapService
     {
         $isOwnPin = $actor->role === UserRole::Partner && $actor->is($partnerUser);
 
-        if (! $isOwnPin && $actor->role !== UserRole::Admin) {
+        if (! $isOwnPin && ! $actor->role->isAdminLevel()) {
             throw new AccessDeniedHttpException('You can only move your own pin.');
         }
 
@@ -164,9 +172,9 @@ class MapService
      */
     private function featureFor(IndustryPartner $profile, User $viewer): array
     {
-        $partner = $this->partnersQuery()->findOrFail($profile->id);
+        $partner = $this->partnersQuery($viewer)->findOrFail($profile->id);
 
-        return $this->feature($partner, $viewer, $this->internsByProgram([$partner->id])->get($partner->id, []));
+        return $this->feature($partner, $viewer, $this->internsByProgram([$partner->id], $viewer)->get($partner->id, []));
     }
 
     /**
@@ -211,21 +219,27 @@ class MapService
     /**
      * Headline numbers, a per-province breakdown (all six, zeros included) and coverage.
      * Partner/slot figures cover all active partners; intern and coverage figures are scoped
-     * to the viewer's students (admin: all; coordinator: own program).
+     * to the viewer's students (admin: all; dean: own institute; coordinator: own program).
+     * A past school year: the partners that hosted the viewer's students then; no coverage.
      *
      * @return array<string, mixed>
      */
     public function summary(User $viewer, int $radiusKm): array
     {
-        $partners = $this->partnersQuery()
-            ->whereHas('user', fn (Builder $q) => $q->where('role', UserRole::Partner)->where('status', UserStatus::Active))
+        $past = SelectedSchoolYear::past() !== null;
+        $partners = $this->partnersQuery($viewer)
+            ->when(
+                $past,
+                fn (Builder $q) => $q->whereHas('deployments', fn (Builder $d) => $this->hosted($d, $viewer)),
+                fn (Builder $q) => $q->whereHas('user', fn (Builder $q) => $q->where('role', UserRole::Partner)->where('status', UserStatus::Active)),
+            )
             ->get();
 
         $internsQuery = DB::table('deployments as d')
             ->join('industry_partners as ip', 'ip.id', '=', 'd.industry_partner_id')
             ->join('students as s', 's.id', '=', 'd.student_id')
             ->join('users as u', 'u.id', '=', 's.user_id')
-            ->where('d.status', DeploymentStatus::Active->value);
+            ->tap(fn (QueryBuilder $q) => $this->hosted($q, $viewer, 'd'));
         $this->limitToViewersStudents($internsQuery, $viewer);
 
         $internsByProvince = $internsQuery
@@ -249,7 +263,7 @@ class MapService
             'interns_deployed' => (int) $internsByProvince->sum(),
             'open_slots' => (int) $provinces->sum('open_slots'),
             'provinces' => $provinces->values()->all(),
-            'coverage' => $this->coverage($viewer, $radiusKm),
+            'coverage' => $past ? null : $this->coverage($viewer, $radiusKm),
         ];
     }
 
@@ -299,11 +313,35 @@ class MapService
     /**
      * @return Builder<IndustryPartner>
      */
-    private function partnersQuery(): Builder
+    private function partnersQuery(User $viewer): Builder
     {
         return IndustryPartner::query()
             ->with('user')
-            ->withCount(['deployments as filled' => fn (Builder $q) => $q->where('status', DeploymentStatus::Active)]);
+            ->withCount(['deployments as filled' => fn (Builder $q) => $this->hosted($q, $viewer)]);
+    }
+
+    /**
+     * Placements that count as interns at a partner: active now, or in a past school year the
+     * viewer's own students who did not withdraw.
+     */
+    private function hosted(AnyBuilder $query, User $viewer, string $table = 'deployments'): void
+    {
+        if (SelectedSchoolYear::past() === null) {
+            $query->where("{$table}.status", DeploymentStatus::Active->value);
+
+            return;
+        }
+
+        $query->where("{$table}.status", '<>', DeploymentStatus::Withdrawn->value);
+        SelectedSchoolYear::limitDeployments($query, $table);
+
+        $scope = $viewer->programScope();
+        if ($scope !== null) {
+            $query->whereIn("{$table}.student_id", fn (QueryBuilder $q) => $q->select('own.id')
+                ->from('students as own')
+                ->join('users as own_user', 'own_user.id', '=', 'own.user_id')
+                ->whereIn('own_user.program_id', $scope));
+        }
     }
 
     /**
@@ -316,6 +354,7 @@ class MapService
         $status = $partner->user->status;
 
         $saturation = match (true) {
+            SelectedSchoolYear::past() !== null => 'past',
             $status === UserStatus::Pending => 'pending',
             $open >= 3 => 'open',
             $open >= 1 => 'near',
@@ -340,7 +379,7 @@ class MapService
             $properties['location_confirmed_at'] = $partner->location_confirmed_at?->toIso8601String();
         }
 
-        $seesContacts = in_array($viewer->role, [UserRole::Admin, UserRole::Coordinator], true)
+        $seesContacts = in_array($viewer->role, [UserRole::Admin, UserRole::Dean, UserRole::Coordinator], true)
             || ($viewer->role === UserRole::Partner && $viewer->id === $partner->user_id);
 
         if ($seesContacts) {
@@ -368,16 +407,16 @@ class MapService
 
     private function openSlots(IndustryPartner $partner): int
     {
-        return max($partner->intern_slots - (int) $partner->filled, 0);
+        return SelectedSchoolYear::past() !== null ? 0 : max($partner->intern_slots - (int) $partner->filled, 0);
     }
 
     /**
-     * Active interns per program for each partner: [partner_id => [{code, count}, …]].
+     * Interns per program for each partner (see hosted()): [partner_id => [{code, count}, …]].
      *
      * @param  list<int>  $partnerIds
      * @return SupportCollection<int, list<array{code: string, count: int}>>
      */
-    private function internsByProgram(array $partnerIds): SupportCollection
+    private function internsByProgram(array $partnerIds, User $viewer): SupportCollection
     {
         if ($partnerIds === []) {
             return collect();
@@ -387,7 +426,7 @@ class MapService
             ->join('students as s', 's.id', '=', 'd.student_id')
             ->join('users as u', 'u.id', '=', 's.user_id')
             ->join('programs as p', 'p.id', '=', 'u.program_id')
-            ->where('d.status', DeploymentStatus::Active->value)
+            ->tap(fn (QueryBuilder $q) => $this->hosted($q, $viewer, 'd'))
             ->whereIn('d.industry_partner_id', $partnerIds)
             ->groupBy('d.industry_partner_id', 'p.code')
             ->select('d.industry_partner_id', 'p.code', DB::raw('count(*) as count'))
@@ -402,17 +441,15 @@ class MapService
     }
 
     /**
-     * Admin: every student. Coordinator (or anyone else): students of their own program only.
+     * Admin: every student. Dean: their institute's. Coordinator (or anyone else): students of their own program only.
      * Expects the students' users table aliased as `u`.
      */
     private function limitToViewersStudents(QueryBuilder $query, User $viewer): void
     {
-        if ($viewer->role === UserRole::Admin) {
-            return;
-        }
+        $scope = $viewer->programScope();
 
-        $viewer->program_id !== null
-            ? $query->where('u.program_id', $viewer->program_id)
-            : $query->whereRaw('false');
+        if ($scope !== null) {
+            $query->whereIn('u.program_id', $scope);
+        }
     }
 }

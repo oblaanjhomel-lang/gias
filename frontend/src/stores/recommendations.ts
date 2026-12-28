@@ -2,8 +2,10 @@ import { defineStore } from 'pinia'
 import * as placementsApi from '@/api/placements'
 import * as recommendationsApi from '@/api/recommendations'
 import { errorMessage } from '@/lib/apiErrors'
+import type { PlacementMethod } from '@/types/auth'
 import type {
   Algorithm,
+  DraftAlgorithm,
   DraftPlan,
   Explanation,
   PlacementItem,
@@ -47,6 +49,37 @@ export const useRecommendationsStore = defineStore('recommendations', {
 
     /** The algorithm whose ranking is shown (WSM in the compare view). */
     algorithm: (state): Algorithm => (state.view === 'compare' ? 'wsm' : state.view),
+
+    selectedStudent: (state): PlacementStudent | null =>
+      state.students.find((s) => s.id === state.selectedStudentId) ?? null,
+
+    selectedMethod(): PlacementMethod | null {
+      return this.result?.student.placement_method ?? this.selectedStudent?.placement_method ?? null
+    },
+
+    /** The selected student's program places by random draw: no skill scores to compare. */
+    selectedIsRandomDraw(): boolean {
+      return this.selectedMethod === 'random_draw'
+    },
+
+    /** The selected student's program places by the students' own choices. */
+    selectedIsPreference(): boolean {
+      return this.selectedMethod === 'student_preference'
+    },
+
+    /** Random draw or student preference: no skills test, so no skill scores to compare. */
+    selectedWithoutSkills(): boolean {
+      return this.selectedIsRandomDraw || this.selectedIsPreference
+    },
+
+    hasRandomDraw: (state): boolean =>
+      state.students.some((s) => s.placement_method === 'random_draw' && !s.placement),
+
+    hasPreference: (state): boolean =>
+      state.students.some((s) => s.placement_method === 'student_preference' && !s.placement),
+
+    hasSkillsBased: (state): boolean =>
+      state.students.some((s) => (s.placement_method ?? 'skills') === 'skills' && !s.placement),
   },
 
   actions: {
@@ -122,7 +155,7 @@ export const useRecommendationsStore = defineStore('recommendations', {
         const deployment = await placementsApi.place({
           student_id: this.selectedStudentId,
           partner_id: partnerId,
-          algorithm: this.view === 'compare' ? 'manual' : this.view,
+          algorithm: this.view === 'compare' || this.selectedWithoutSkills ? 'manual' : this.view,
           start_date: startDate,
         })
         this.announce(`Placed ${deployment.student.name} at ${deployment.partner.company_name}.`)
@@ -153,10 +186,14 @@ export const useRecommendationsStore = defineStore('recommendations', {
 
     // Draft for everyone (nothing saved until "Place selected")
 
-    async openDraft(): Promise<void> {
+    /**
+     * Skills-based programs use the selected algorithm; random-draw programs use 'random' and
+     * student-preference programs 'preference'.
+     */
+    async openDraft(algorithm?: DraftAlgorithm): Promise<void> {
       this.loadingDraft = true
       try {
-        this.draft = await recommendationsApi.draft(this.algorithm)
+        this.draft = await recommendationsApi.draft(algorithm ?? this.algorithm)
       } catch (e) {
         this.fail(e)
       } finally {

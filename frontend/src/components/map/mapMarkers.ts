@@ -7,6 +7,7 @@ export const SATURATION_STYLE: Record<Saturation, { label: string; fill: string;
   near: { label: 'Nearly full', fill: '#C9A54E', text: '#7A5B14' },
   full: { label: 'Full', fill: '#A33A2E', text: '#A33A2E' },
   pending: { label: 'Pending', fill: '#8A93A0', text: '#5E6673' },
+  past: { label: 'Hosted interns', fill: '#006B2B', text: '#006B2B' },
 }
 
 /** Diameter grows with interns deployed: 12 + 2.6·√filled px. */
@@ -32,6 +33,17 @@ export function partnerIcon(p: PartnerProperties): L.DivIcon {
     iconSize: [d, d],
     iconAnchor: [d / 2, d / 2],
     popupAnchor: [0, -d / 2],
+  })
+}
+
+/** Small neutral dot over the heat map: still opens the partner's details. */
+export function heatDotIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'gias-marker',
+    html: '<span class="gias-heat-dot"></span>',
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
+    popupAnchor: [0, -6],
   })
 }
 
@@ -67,8 +79,8 @@ export function draftIcon(): L.DivIcon {
   })
 }
 
-/** Popup HTML. Every value is escaped: names and addresses are user input. */
-export function partnerPopup(p: PartnerProperties, lat: number, lng: number): string {
+/** Popup HTML; the company name links to `href`. Every value is escaped: names and addresses are user input. */
+export function partnerPopup(p: PartnerProperties, lat: number, lng: number, href: string): string {
   const percent =
     p.intern_slots > 0 ? Math.min(100, Math.round((p.filled / p.intern_slots) * 100)) : 100
   const style = SATURATION_STYLE[p.saturation]
@@ -91,7 +103,16 @@ export function partnerPopup(p: PartnerProperties, lat: number, lng: number): st
       </div>`
     : ''
 
-  // Admin / coordinator only (not sent to students).
+  const interns =
+    p.saturation === 'past'
+      ? `<div class="gias-popup__label">Interns hosted</div>
+        <div><strong>${escapeHtml(p.filled)}</strong> this school year</div>`
+      : `<div class="gias-popup__label">Interns</div>
+        <div><strong>${escapeHtml(p.filled)}</strong> of ${escapeHtml(p.intern_slots)} slots
+          <span style="color:${style.text}">· ${escapeHtml(p.status === 'pending' ? 'Pending approval' : style.label)}</span></div>
+        <div class="gias-popup__bar" role="presentation"><span style="width:${percent}%;background:${style.fill}"></span></div>`
+
+  // Admin / dean / coordinator only (not sent to students).
   const sitePin =
     p.location_confirmed_at === undefined
       ? ''
@@ -102,14 +123,11 @@ export function partnerPopup(p: PartnerProperties, lat: number, lng: number): st
 
   return `
     <div class="gias-popup">
-      <div class="gias-popup__title">${escapeHtml(p.company_name)}</div>
-      <div class="gias-popup__muted">${escapeHtml(p.city)}, ${escapeHtml(p.province)}</div>
-      <div class="gias-popup__section">
-        <div class="gias-popup__label">Interns</div>
-        <div><strong>${escapeHtml(p.filled)}</strong> of ${escapeHtml(p.intern_slots)} slots
-          <span style="color:${style.text}">· ${escapeHtml(p.status === 'pending' ? 'Pending approval' : style.label)}</span></div>
-        <div class="gias-popup__bar" role="presentation"><span style="width:${percent}%;background:${style.fill}"></span></div>
+      <div class="gias-popup__title">
+        <a class="gias-popup__link" href="${escapeHtml(href)}" title="View partner details">${escapeHtml(p.company_name)}</a>
       </div>
+      <div class="gias-popup__muted">${escapeHtml(p.city)}, ${escapeHtml(p.province)}</div>
+      <div class="gias-popup__section">${interns}</div>
       ${byProgram}
       ${contact}
       ${sitePin}

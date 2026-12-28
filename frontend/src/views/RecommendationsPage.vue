@@ -3,19 +3,28 @@ import { computed, onMounted, ref } from 'vue'
 import CompareView from '@/components/recommendations/CompareView.vue'
 import DraftDialog from '@/components/recommendations/DraftDialog.vue'
 import PlaceDialog from '@/components/recommendations/PlaceDialog.vue'
+import PlacementHistory from '@/components/recommendations/PlacementHistory.vue'
 import RankingTable from '@/components/recommendations/RankingTable.vue'
 import StudentQueue from '@/components/recommendations/StudentQueue.vue'
 import WhyScoreCard from '@/components/recommendations/WhyScoreCard.vue'
 import { useRecommendationsStore } from '@/stores/recommendations'
-import { ALGORITHM_LABELS, ALGORITHMS, type RecommendationView } from '@/types/recommendations'
+import { useViewedYearStore } from '@/stores/viewedYear'
+import {
+  ALGORITHM_LABELS,
+  ALGORITHMS,
+  type DraftAlgorithm,
+  type RecommendationView,
+} from '@/types/recommendations'
 import { LEVEL_LABELS } from '@/types/skills'
 
 /** /coordinator/recommendations and /admin/recommendations. Advisory: placing is always explicit. */
 const store = useRecommendationsStore()
+/** A past school year shows who was placed where instead. */
+const years = useViewedYearStore()
 
 onMounted(() => {
   store.$reset()
-  void store.loadStudents()
+  if (!years.isPast) void store.loadStudents()
 })
 
 const views: { key: RecommendationView; label: string }[] = [
@@ -34,13 +43,14 @@ async function confirmPlace(startDate: string): Promise<void> {
   placing.value = null
 }
 
-async function openDraft(): Promise<void> {
-  await store.openDraft()
+async function openDraft(algorithm?: DraftAlgorithm): Promise<void> {
+  await store.openDraft(algorithm)
 }
 </script>
 
 <template>
-  <div class="space-y-5">
+  <PlacementHistory v-if="years.isPast" />
+  <div v-else class="space-y-5">
     <!-- Header -->
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="max-w-3xl">
@@ -51,7 +61,8 @@ async function openDraft(): Promise<void> {
           Ranks the Industry Partners that accept the student’s program by comparing the student’s
           assessed skills with the skills each partner needs. This is advisory: you make the final
           placement. Partners with no open slots are left out, and students who haven’t completed
-          the skills assessment can’t be ranked or placed.
+          the skills assessment can’t be ranked or placed. Programs that place by random draw or by
+          student preference skip the skills test: their partners are listed nearest first.
         </p>
       </div>
       <div
@@ -138,8 +149,35 @@ async function openDraft(): Promise<void> {
               {{ student.program?.code ?? 'No program' }} · Home: {{ student.city }}
               <template v-if="!student.has_home_location"> (not located)</template>
             </p>
+            <p v-if="store.selectedIsRandomDraw" class="mt-3 text-sm text-ink/75">
+              {{ student.program?.code ?? 'This program' }} places by random draw: no skills test
+              and no skill scores. Partners are listed nearest to the student’s home first.
+            </p>
+            <template v-else-if="store.selectedIsPreference">
+              <p class="mt-3 text-sm text-ink/75">
+                {{ student.program?.code ?? 'This program' }} places by student preference: no
+                skills test and no skill scores. Partners are listed nearest to the student’s home
+                first.
+              </p>
+              <ol
+                v-if="student.preferences.length"
+                class="mt-2 flex flex-wrap gap-1.5"
+                aria-label="Student’s partner choices"
+              >
+                <li
+                  v-for="p in student.preferences"
+                  :key="p.partner_id"
+                  class="rounded-full bg-accent/20 px-2.5 py-0.5 text-xs text-accent-ink"
+                >
+                  Choice {{ p.choice }} · {{ p.company_name }}
+                </li>
+              </ol>
+              <p v-else class="mt-2 text-sm text-accent-ink">
+                The student hasn’t chosen any partner yet.
+              </p>
+            </template>
             <ul
-              v-if="student.skills.length"
+              v-else-if="student.skills.length"
               class="mt-3 flex flex-wrap gap-1.5"
               aria-label="Student skills"
             >
@@ -159,7 +197,10 @@ async function openDraft(): Promise<void> {
             </p>
           </section>
 
-          <CompareView v-if="store.view === 'compare'" :key="student.id" />
+          <CompareView
+            v-if="store.view === 'compare' && !store.selectedWithoutSkills"
+            :key="student.id"
+          />
           <RankingTable
             v-else
             @place="(partnerId, company) => (placing = { partnerId, company })"
@@ -171,7 +212,7 @@ async function openDraft(): Promise<void> {
             {{ store.result.excluded.map((p) => p.company_name).join(', ') }}.
           </p>
 
-          <WhyScoreCard />
+          <WhyScoreCard v-if="!store.selectedWithoutSkills" />
         </template>
       </div>
     </div>

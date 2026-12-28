@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'student_number', 'year_level', 'contact_number', 'address', 'city', 'province',
-    'home_location', 'geocode_status',
+    'home_location', 'geocode_status', 'school_year_id',
 ])]
 class Student extends Model
 {
@@ -50,6 +50,17 @@ class Student extends Model
     }
 
     /**
+     * The school year the student is enrolled in (set at registration; null for records from
+     * before school years were set).
+     *
+     * @return BelongsTo<SchoolYear, $this>
+     */
+    public function schoolYear(): BelongsTo
+    {
+        return $this->belongsTo(SchoolYear::class);
+    }
+
+    /**
      * @return HasMany<Deployment, $this>
      */
     public function deployments(): HasMany
@@ -74,6 +85,16 @@ class Student extends Model
     public function skills(): BelongsToMany
     {
         return $this->belongsToMany(Skill::class, 'student_skill')->withPivot(['level', 'assessment_attempt_id']);
+    }
+
+    /**
+     * Ranked partner choices (student-preference programs), first choice first.
+     *
+     * @return HasMany<PlacementPreference, $this>
+     */
+    public function placementPreferences(): HasMany
+    {
+        return $this->hasMany(PlacementPreference::class)->orderBy('choice');
     }
 
     /**

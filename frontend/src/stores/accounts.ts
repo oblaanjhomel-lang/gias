@@ -1,13 +1,18 @@
 import { defineStore } from 'pinia'
 import * as coordinatorsApi from '@/api/coordinators'
+import * as deansApi from '@/api/deans'
 import * as partnersApi from '@/api/partners'
 import * as programsApi from '@/api/programs'
 import { errorMessage } from '@/lib/apiErrors'
+import { useAuthStore } from '@/stores/auth'
 import type {
   AccountTab,
   Coordinator,
   CoordinatorPayload,
+  Dean,
+  DeanPayload,
   IndustryPartner,
+  Institute,
   ManagedStatus,
   PaginationMeta,
   PartnerPayload,
@@ -25,26 +30,34 @@ export const useAccountsStore = defineStore('accounts', {
     status: '' as Status | '',
     page: 1,
 
+    deans: [] as Dean[],
     coordinators: [] as Coordinator[],
     partners: [] as IndustryPartner[],
     meta: null as PaginationMeta | null,
     programsWithoutCoordinator: [] as Program[],
+    institutesWithoutDean: [] as Institute[],
     /** Unfiltered totals for the tab labels. */
-    counts: { coordinators: null, partners: null } as Record<AccountTab, number | null>,
+    counts: { deans: null, coordinators: null, partners: null } as Record<
+      AccountTab,
+      number | null
+    >,
     programs: [] as Program[],
+    institutes: [] as Institute[],
 
     loading: false,
     error: null as string | null,
   }),
 
   getters: {
+    /** Only the Admin manages dean accounts. */
+    managesDeans: (): boolean => useAuthStore().role === 'admin',
     hasFilters: (state): boolean => state.search.trim() !== '' || state.status !== '',
   },
 
   actions: {
     /** First load of the page. */
     async load(): Promise<void> {
-      await Promise.all([this.fetch(), this.refreshCounts(), this.loadPrograms()])
+      await Promise.all([this.fetch(), this.refreshCounts(), this.loadOptions()])
     },
 
     async fetch(): Promise<void> {
@@ -54,7 +67,13 @@ export const useAccountsStore = defineStore('accounts', {
       const params = { search: this.search.trim(), status: this.status, page: this.page }
 
       try {
-        if (this.tab === 'coordinators') {
+        if (this.tab === 'deans') {
+          const result = await deansApi.list(params)
+          if (request !== latestRequest) return
+          this.deans = result.data
+          this.meta = result.meta
+          this.institutesWithoutDean = result.meta.institutes_without_active_dean
+        } else if (this.tab === 'coordinators') {
           const result = await coordinatorsApi.list(params)
           if (request !== latestRequest) return
           this.coordinators = result.data
@@ -81,19 +100,31 @@ export const useAccountsStore = defineStore('accounts', {
 
     async refreshCounts(): Promise<void> {
       try {
-        const [coordinators, partners] = await Promise.all([
+        const [deans, coordinators, partners] = await Promise.all([
+          this.managesDeans ? deansApi.list() : null,
           coordinatorsApi.list(),
           partnersApi.list(),
         ])
-        this.counts = { coordinators: coordinators.meta.total, partners: partners.meta.total }
+        this.counts = {
+          deans: deans?.meta.total ?? null,
+          coordinators: coordinators.meta.total,
+          partners: partners.meta.total,
+        }
+        this.institutesWithoutDean = deans?.meta.institutes_without_active_dean ?? []
         this.programsWithoutCoordinator = coordinators.meta.programs_without_active_coordinator
       } catch {
         // Counts are decorative; the table shows its own error.
       }
     },
 
-    async loadPrograms(): Promise<void> {
-      if (this.programs.length === 0) this.programs = await programsApi.list()
+    /** Choices for the add/edit form. */
+    async loadOptions(): Promise<void> {
+      const [programs, institutes] = await Promise.all([
+        programsApi.listManaged(),
+        this.managesDeans ? deansApi.institutes() : [],
+      ])
+      this.programs = programs
+      this.institutes = institutes
     },
 
     setTab(tab: AccountTab): Promise<void> | void {
@@ -121,6 +152,31 @@ export const useAccountsStore = defineStore('accounts', {
     setPage(page: number): Promise<void> {
       this.page = page
       return this.fetch()
+    },
+
+    // Deans
+
+    async createDean(payload: DeanPayload): Promise<Dean> {
+      const created = await deansApi.create(payload)
+      await Promise.all([this.fetch(), this.refreshCounts()])
+      return created
+    },
+
+    async updateDean(id: number, payload: DeanPayload): Promise<Dean> {
+      const updated = await deansApi.update(id, payload)
+      await this.fetch()
+      return updated
+    },
+
+    async setDeanStatus(id: number, status: ManagedStatus): Promise<Dean> {
+      const updated = await deansApi.setStatus(id, status)
+      await this.fetch()
+      return updated
+    },
+
+    async removeDean(id: number): Promise<void> {
+      await deansApi.remove(id)
+      await Promise.all([this.fetch(), this.refreshCounts()])
     },
 
     // Coordinators

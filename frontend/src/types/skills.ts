@@ -1,3 +1,4 @@
+import type { PlacementMethod } from '@/types/auth'
 // Mirrors backend SkillResource / SkillSelectionResource / RecommendationSettingsResource.
 
 /** Partner need: 1 = preferred, 2 = required. */
@@ -31,6 +32,7 @@ export interface PartnerProgram {
   id: number
   code: string
   name: string
+  placement_method?: PlacementMethod
 }
 
 export type Triangle = [number, number, number]

@@ -37,7 +37,7 @@ class DeploymentDetailResource extends JsonResource
             // Open for corrections (latest event is a reopen while completed): shown as a banner.
             'reopened' => $d->relationLoaded('statusEvents') ? DeploymentStatusEventResource::reopenBanner($d->activeReopen()) : null,
             // Monitoring (coordinator / admin) only: every close and reopen, latest first.
-            'status_events' => $d->relationLoaded('statusEvents') && in_array($request->user()?->role, [UserRole::Admin, UserRole::Coordinator], true)
+            'status_events' => $d->relationLoaded('statusEvents') && in_array($request->user()?->role, [UserRole::Admin, UserRole::Dean, UserRole::Coordinator], true)
                 ? DeploymentStatusEventResource::collection($d->statusEvents)->resolve($request)
                 : null,
             'student' => [

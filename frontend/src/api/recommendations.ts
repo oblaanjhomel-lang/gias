@@ -1,5 +1,6 @@
 import http from '@/lib/http'
 import type {
+  DraftAlgorithm,
   Algorithm,
   DraftPlan,
   PartnerFitSummary,
@@ -29,7 +30,7 @@ export async function getRecommendation(studentId: number): Promise<Recommendati
 }
 
 /** A greedy plan for every unplaced student. Nothing is saved. */
-export async function draft(algorithm: Algorithm): Promise<DraftPlan> {
+export async function draft(algorithm: DraftAlgorithm): Promise<DraftPlan> {
   const { data } = await http.post<{ data: DraftPlan }>('/api/recommendations/draft', { algorithm })
   return data.data
 }

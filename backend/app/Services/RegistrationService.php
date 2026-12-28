@@ -26,6 +26,7 @@ class RegistrationService
         private readonly IGeocodingService $geocoder,
         private readonly RecipientService $recipients,
         private readonly FaceEnrolmentService $faceEnrolments,
+        private readonly SchoolYearService $schoolYears,
     ) {}
 
     /**
@@ -55,6 +56,7 @@ class RegistrationService
                     'city' => $data['city'],
                     'province' => $data['province'],
                     'geocode_status' => GeocodeStatus::Pending,
+                    'school_year_id' => $this->schoolYears->currentId(),
                 ]);
 
                 // Optional: consented to photo check-in. Reviewed together with the registration.

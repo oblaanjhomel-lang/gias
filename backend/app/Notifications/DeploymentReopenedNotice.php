@@ -6,7 +6,7 @@ use App\Models\Deployment;
 use App\Models\DeploymentStatusEvent;
 
 /**
- * A closed deployment was reopened for corrections: to the student, the partner and the admins.
+ * A closed deployment was reopened for corrections: to the student, the partner and the overseers (admins, dean).
  */
 class DeploymentReopenedNotice extends GiasNotification
 {
@@ -30,13 +30,13 @@ class DeploymentReopenedNotice extends GiasNotification
         );
     }
 
-    public static function forAdmin(Deployment $deployment, DeploymentStatusEvent $reopen): self
+    public static function forOverseer(Deployment $deployment, DeploymentStatusEvent $reopen, string $monitoringPath): self
     {
         $by = $reopen->actor?->name ?? 'Someone';
 
         return new self(
             "{$by} reopened {$deployment->student->user->name}’s deployment: {$reopen->reason}.",
-            '/admin/monitoring',
+            $monitoringPath,
             'Open monitoring',
             ['deployment_id' => $deployment->id],
         );

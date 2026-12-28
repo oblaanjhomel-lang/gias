@@ -11,6 +11,8 @@ const env = e2eEnv()
  */
 export const ACCOUNTS = {
   admin: { email: env.ADMIN_EMAIL ?? '', password: env.ADMIN_PASSWORD ?? '', home: '/admin' },
+  /** Victor Alinsug, Dean of the Institute of Computing (BSIS, BSIT). */
+  dean: { email: 'demo.dean.ic@dnsc.edu.ph', password: 'password', home: '/dean' },
   coordinator: {
     email: 'demo.coordinator.bsedeng@dnsc.edu.ph',
     password: 'password',
@@ -125,6 +127,22 @@ export const ACCOUNTS = {
     password: 'password',
     home: '/coordinator',
   },
+  /** BTLED coordinator: the random-draw test. No other test uses BTLED. */
+  drawCoordinator: {
+    email: 'demo.coordinator.btled@dnsc.edu.ph',
+    password: 'password',
+    home: '/coordinator',
+  },
+  /** Jerome Santos (student40): BTLED intern at Kapalong, BTLED's only active placement. */
+  drawStudent: { email: 'student40@demo.gias.test', password: 'password', home: '/student' },
+  /** BSDRM coordinator: the student-preference test. No other test uses BSDRM. */
+  preferenceCoordinator: {
+    email: 'demo.coordinator.bsdrm@dnsc.edu.ph',
+    password: 'password',
+    home: '/coordinator',
+  },
+  /** Bryan Bautista (student47): BSDRM, not placed. */
+  preferenceStudent: { email: 'student47@demo.gias.test', password: 'password', home: '/student' },
 } as const
 
 export type Account = keyof typeof ACCOUNTS

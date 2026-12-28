@@ -1,10 +1,12 @@
-import type { Role } from '@/types/auth'
+import type { PlacementMethod, Role } from '@/types/auth'
 
 export interface NavItem {
   label: string
   to: string
   /** Show a count badge next to the label. */
   badge?: 'pendingApprovals'
+  /** Show only when the user's program places students this way. */
+  placementMethod?: PlacementMethod
 }
 
 /** Sidebar items per role. Modules add their entries here. */
@@ -17,9 +19,24 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: 'Recommendations', to: '/admin/recommendations' },
     { label: 'Assessments', to: '/admin/assessments' },
     { label: 'Matching settings', to: '/admin/skills' },
+    { label: 'School year', to: '/admin/school-year' },
     { label: 'All deployments', to: '/admin/monitoring' },
     { label: 'Evaluations', to: '/admin/evaluations' },
     { label: 'Analytics', to: '/admin/analytics' },
+  ],
+  // Same pages as the Admin, limited to the dean’s institute.
+  dean: [
+    { label: 'Dashboard', to: '/dean' },
+    { label: 'User accounts', to: '/dean/accounts' },
+    { label: 'Approvals', to: '/dean/approvals', badge: 'pendingApprovals' },
+    { label: 'GIS map', to: '/dean/map' },
+    { label: 'Recommendations', to: '/dean/recommendations' },
+    { label: 'Assessments', to: '/dean/assessments' },
+    { label: 'Matching settings', to: '/dean/skills' },
+    { label: 'School year', to: '/dean/school-year' },
+    { label: 'All deployments', to: '/dean/monitoring' },
+    { label: 'Evaluations', to: '/dean/evaluations' },
+    { label: 'Analytics', to: '/dean/analytics' },
   ],
   coordinator: [
     { label: 'Dashboard', to: '/coordinator' },
@@ -42,6 +59,7 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: 'Dashboard', to: '/student' },
     { label: 'Find a partner', to: '/student/map' },
     { label: 'Assessments', to: '/student/assessments' },
+    { label: 'My partner choices', to: '/student/choices', placementMethod: 'student_preference' },
     { label: 'My deployment', to: '/student/deployment' },
     { label: 'Photo check-in', to: '/student/photo-check-in' },
     { label: 'My evaluation', to: '/student/evaluation' },

@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use App\Enums\DeploymentStatus;
+use App\Enums\PlacementMethod;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Events\PlacementWithdrawn;
 use App\Events\StudentPlaced;
 use App\Models\Deployment;
 use App\Models\IndustryPartner;
+use App\Models\PlacementPreference;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +21,8 @@ use Illuminate\Validation\ValidationException;
  * The ONLY place a deployment is created: a Coordinator (own program) or Admin action.
  * Each placement records the partner's rank under each algorithm and a snapshot of the
  * recommendation at that moment, for evaluation. Module 5R: only a student who has submitted
- * the skills assessment can be placed (422 otherwise).
+ * the skills assessment can be placed (422 otherwise), unless their program places by random
+ * draw or student preference (no skills test; no algorithm ranks are recorded).
  */
 class PlacementService
 {
@@ -125,6 +128,41 @@ class PlacementService
         $student = $studentUser->student()->first();
         if ($student && ! $this->assessmentStatus->isReady($student)) {
             $this->fail('student_id', "{$studentUser->name} hasn't completed the skills assessment.");
+        }
+
+        $method = $studentUser->program?->placement_method ?? PlacementMethod::Skills;
+        foreach (PlacementMethod::cases() as $other) {
+            if ($other !== $method && $algorithm !== null && $algorithm === $other->draftAlgorithm()) {
+                $this->fail('algorithm', "{$studentUser->name}'s program doesn't place by {$other->label()}.");
+            }
+        }
+        if (! $method->usesSkillsTest() && in_array($algorithm, RecommendationService::ALGORITHMS, true)) {
+            $this->fail('algorithm', "{$studentUser->name}'s program places by {$method->label()}, not by skills recommendations.");
+        }
+        if (! $method->usesSkillsTest()) {
+            // No recommender ranked anything: no ranks, so the algorithm comparison leaves it out.
+            $snapshot = [
+                'generated_at' => now()->toIso8601String(),
+                'placement_method' => $method->value,
+                'algorithm_used' => $algorithm ?? 'manual',
+            ];
+            if ($method === PlacementMethod::StudentPreference && $student) {
+                $snapshot['preferences'] = $student->placementPreferences()->with('industryPartner:id,user_id,company_name')->get()
+                    ->map(fn (PlacementPreference $p) => [
+                        'choice' => $p->choice,
+                        'partner_id' => $p->industryPartner->user_id,
+                        'company_name' => $p->industryPartner->company_name,
+                    ])->all();
+            }
+
+            return [
+                'studentUser' => $studentUser,
+                'partnerUser' => $partnerUser,
+                'algorithm' => $algorithm ?? 'manual',
+                'startDate' => $startDate,
+                'ranks' => array_fill_keys(RecommendationService::ALGORITHMS, null),
+                'snapshot' => $snapshot,
+            ];
         }
 
         $result = $this->recommendations->recommendFor($studentUser, $actor);

@@ -19,11 +19,19 @@ class AccountService
 
     /**
      * Admin accounts, and the acting admin's own account, can never be changed through
-     * the account-management endpoints.
+     * the account-management endpoints. A Dean manages coordinators of their own institute's
+     * programs and Industry Partners, never another Dean.
      */
     public function ensureManageable(User $actor, User $target): void
     {
-        if ($target->role === UserRole::Admin || $target->is($actor)) {
+        $allowed = match ($target->role) {
+            UserRole::Admin => false,
+            UserRole::Dean => $actor->role === UserRole::Admin,
+            UserRole::Coordinator => $actor->managesProgram($target->program_id),
+            default => true,
+        };
+
+        if (! $allowed || $target->is($actor)) {
             throw new AccessDeniedHttpException('This account cannot be changed here.');
         }
     }

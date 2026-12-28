@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Enums\DeploymentStatus;
+use App\Enums\PlacementMethod;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Exceptions\AssessmentIncompleteException;
 use App\Models\IndustryPartner;
+use App\Models\PlacementPreference;
 use App\Models\Program;
+use App\Models\SchoolYear;
 use App\Models\Skill;
 use App\Models\Student;
 use App\Models\User;
@@ -29,6 +32,12 @@ use Illuminate\Support\Facades\DB;
 class RecommendationService
 {
     public const ALGORITHMS = ['cos', 'wsm', 'fuzzy'];
+
+    /** The draft "algorithm" (and algorithm_used) of a random-draw program. */
+    public const RANDOM = 'random';
+
+    /** The draft "algorithm" (and algorithm_used) of a student-preference program. */
+    public const PREFERENCE = 'preference';
 
     public function __construct(
         private readonly CosineSimilarityService $cosine,
@@ -203,6 +212,7 @@ class RecommendationService
                 'user.program',
                 'skills' => fn ($q) => $q->where('is_active', true)->orderByDesc('student_skill.level')->orderBy('name'),
                 'activeDeployment.industryPartner',
+                'placementPreferences.industryPartner:id,company_name',
             ])
             ->get()
             ->sortBy(fn (Student $s) => [$s->activeDeployment ? 1 : 0, $s->user->name])
@@ -229,8 +239,16 @@ class RecommendationService
      */
     public function draft(User $viewer, string $algorithm): array
     {
+        if ($algorithm === self::RANDOM) {
+            return $this->randomDraw($viewer);
+        }
+        if ($algorithm === self::PREFERENCE) {
+            return $this->preferenceDraft($viewer);
+        }
+
         $all = $this->studentsInScope($viewer)
             ->whereDoesntHave('activeDeployment')
+            ->whereHas('user.program', fn (Builder $q) => $q->where('placement_method', PlacementMethod::Skills))
             ->with('user.program')
             ->get();
         $status = $this->assessmentStatus->forStudents($all->modelKeys());
@@ -311,7 +329,158 @@ class RecommendationService
     }
 
     /**
-     * Student view: the top 3 partners with open slots by WSM. No breakdowns.
+     * The lottery for random-draw programs in scope. NOTHING is saved. The unplaced students are
+     * put in a random order (drawing names from a hat); in that order each gets the nearest
+     * partner to their home that accepts their program and still has an open slot. Without a
+     * known distance (no home location, or no partner pin), a random partner with an open slot.
+     *
+     * @return array{algorithm: string, proposals: list<array<string, mixed>>, unassigned: list<array<string, mixed>>, not_assessed: list<array<string, mixed>>}
+     */
+    private function randomDraw(User $viewer): array
+    {
+        $students = $this->studentsInScope($viewer)
+            ->whereDoesntHave('activeDeployment')
+            ->whereHas('user.program', fn (Builder $q) => $q->where('placement_method', PlacementMethod::RandomDraw))
+            ->with('user.program')
+            ->get()
+            ->shuffle()
+            ->values();
+
+        $partners = $this->partnerPool()->filter(fn (IndustryPartner $p) => $p->open > 0)->values();
+        $accepts = $this->acceptedPrograms($partners->modelKeys());
+        $distances = $this->distances($students->modelKeys(), $partners->modelKeys());
+        $capacity = $partners->mapWithKeys(fn (IndustryPartner $p) => [$p->id => $p->open])->all();
+
+        $proposals = [];
+        $unassigned = [];
+        foreach ($students as $student) {
+            $programId = (int) $student->user->program_id;
+            $open = $partners->filter(fn (IndustryPartner $p) => $capacity[$p->id] > 0
+                && in_array($programId, $accepts[$p->id] ?? [], true));
+
+            if ($open->isEmpty()) {
+                $unassigned[] = $this->studentBrief($student);
+
+                continue;
+            }
+
+            $known = $open->filter(fn (IndustryPartner $p) => ($distances[$student->id][$p->id] ?? null) !== null);
+            $partner = $known->isNotEmpty()
+                ? $known->sortBy(fn (IndustryPartner $p) => [$distances[$student->id][$p->id], $p->company_name])->first()
+                : $open->random();
+            $km = $distances[$student->id][$partner->id] ?? null;
+            $capacity[$partner->id]--;
+
+            $proposals[] = [
+                'student' => $this->studentBrief($student),
+                'partner' => [
+                    'id' => $partner->user_id,
+                    'company_name' => $partner->company_name,
+                    'city' => $partner->city,
+                ],
+                'score' => null,
+                'distance_km' => $km === null ? null : round($km, 1),
+            ];
+        }
+
+        return [
+            'algorithm' => self::RANDOM,
+            'proposals' => $proposals,
+            'unassigned' => collect($unassigned)->sortBy('name')->values()->all(),
+            'not_assessed' => [],
+        ];
+    }
+
+    /**
+     * Placing by preference for student-preference programs in scope. NOTHING is saved. Students
+     * who have made choices are served in the order they submitted them (earliest first); each
+     * gets their highest choice that still accepts their program and has an open slot. Students
+     * whose choices are all full are unassigned; students with no choices are listed apart.
+     *
+     * @return array{algorithm: string, proposals: list<array<string, mixed>>, unassigned: list<array<string, mixed>>, not_assessed: list<array<string, mixed>>, no_preferences: list<array<string, mixed>>}
+     */
+    private function preferenceDraft(User $viewer): array
+    {
+        $all = $this->studentsInScope($viewer)
+            ->whereDoesntHave('activeDeployment')
+            ->whereHas('user.program', fn (Builder $q) => $q->where('placement_method', PlacementMethod::StudentPreference))
+            ->with(['user.program', 'placementPreferences'])
+            ->get();
+        [$students, $noPreferences] = $all->partition(fn (Student $s) => $s->placementPreferences->isNotEmpty());
+        $students = $students
+            ->sortBy(fn (Student $s) => [$s->placementPreferences->first()->submitted_at->getTimestamp(), $s->id])
+            ->values();
+
+        $partners = $this->partnerPool()->filter(fn (IndustryPartner $p) => $p->open > 0)->keyBy('id');
+        $accepts = $this->acceptedPrograms($partners->keys()->all());
+        $distances = $this->distances($students->modelKeys(), $partners->keys()->all());
+        $capacity = $partners->map(fn (IndustryPartner $p) => $p->open)->all();
+
+        $proposals = [];
+        $unassigned = [];
+        foreach ($students as $student) {
+            $programId = (int) $student->user->program_id;
+            $pick = $student->placementPreferences->first(fn (PlacementPreference $pref) => ($capacity[$pref->industry_partner_id] ?? 0) > 0
+                && in_array($programId, $accepts[$pref->industry_partner_id] ?? [], true));
+
+            if ($pick === null) {
+                $unassigned[] = $this->studentBrief($student);
+
+                continue;
+            }
+
+            $partner = $partners[$pick->industry_partner_id];
+            $km = $distances[$student->id][$partner->id] ?? null;
+            $capacity[$partner->id]--;
+
+            $proposals[] = [
+                'student' => $this->studentBrief($student),
+                'partner' => [
+                    'id' => $partner->user_id,
+                    'company_name' => $partner->company_name,
+                    'city' => $partner->city,
+                ],
+                'score' => null,
+                'choice' => $pick->choice,
+                'distance_km' => $km === null ? null : round($km, 1),
+            ];
+        }
+
+        return [
+            'algorithm' => self::PREFERENCE,
+            'proposals' => $proposals,
+            'unassigned' => collect($unassigned)->sortBy('name')->values()->all(),
+            'not_assessed' => [],
+            'no_preferences' => $noPreferences->map(fn (Student $s) => $this->studentBrief($s))->sortBy('name')->values()->all(),
+        ];
+    }
+
+    /**
+     * What a student in a student-preference program can choose from: active partners that
+     * accept their program, with open slots and the distance from the student's home, nearest
+     * first (unknown distance last).
+     *
+     * @return list<array{partner: IndustryPartner, open: int, distance_km: float|null}>
+     */
+    public function partnerOptionsForStudent(Student $student): array
+    {
+        $partners = $this->partnerPool((int) $student->user->program_id);
+        $distances = $this->distances([$student->id], $partners->modelKeys())[$student->id] ?? [];
+
+        return $partners
+            ->map(fn (IndustryPartner $p) => [
+                'partner' => $p,
+                'open' => (int) $p->open,
+                'distance_km' => isset($distances[$p->id]) ? round($distances[$p->id], 1) : null,
+            ])
+            ->sortBy(fn (array $row) => [$row['distance_km'] ?? INF, $row['partner']->company_name])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Student view: the top 3 partners with open slots by WSM. No breakdowns. None for a
+     * program without the skills test (no skills to match).
      *
      * @return list<array<string, mixed>>
      */
@@ -319,6 +488,9 @@ class RecommendationService
     {
         $student = $this->studentProfile($studentUser);
         $programId = (int) $studentUser->program_id;
+        if (! ($studentUser->program?->placement_method->usesSkillsTest() ?? true)) {
+            return [];
+        }
         $partners = $this->partnerPool($programId)->filter(fn (IndustryPartner $p) => $p->open > 0)->values();
 
         $skills = $this->activeSkills($programId);
@@ -361,7 +533,7 @@ class RecommendationService
         $programs = Program::query()
             ->whereIn('id', $this->acceptedPrograms([$partner->id])[$partner->id] ?? [])
             ->orderBy('code')
-            ->get(['id', 'code', 'name']);
+            ->get(['id', 'code', 'name', 'placement_method']);
 
         $students = Student::query()
             ->whereHas('user', fn (Builder $q) => $q->where('role', UserRole::Student)->where('status', UserStatus::Active)
@@ -387,8 +559,9 @@ class RecommendationService
 
             return [
                 'program' => ['code' => $program->code, 'name' => $program->name],
+                'placement_method' => $program->placement_method->value,
                 'assessed_unplaced' => $inProgram->count(),
-                'good_fit' => $goodFit,
+                'good_fit' => $program->placement_method->usesSkillsTest() ? $goodFit : 0,
             ];
         })->values()->all();
     }
@@ -576,12 +749,18 @@ class RecommendationService
      */
     private function studentsInScope(User $viewer): Builder
     {
-        return Student::query()->whereHas('user', fn (Builder $q) => $q
-            ->where('role', UserRole::Student)
-            ->where('status', UserStatus::Active)
-            ->when($viewer->role !== UserRole::Admin, fn (Builder $q) => $viewer->program_id !== null
-                ? $q->where('program_id', $viewer->program_id)
-                : $q->whereRaw('false')));
+        // Once the admin has set a school year, only its students are placed (students kept
+        // from an earlier year for an active placement are monitored, not placed again).
+        $schoolYearId = SchoolYear::query()->where('is_current', true)->value('id');
+
+        $scope = $viewer->programScope();
+
+        return Student::query()
+            ->when($schoolYearId !== null, fn (Builder $q) => $q->where('school_year_id', $schoolYearId))
+            ->whereHas('user', fn (Builder $q) => $q
+                ->where('role', UserRole::Student)
+                ->where('status', UserStatus::Active)
+                ->when($scope !== null, fn (Builder $q) => $q->whereIn('program_id', $scope)));
     }
 
     private function studentProfile(User $studentUser): Student
@@ -599,6 +778,25 @@ class RecommendationService
             'name' => $student->user->name,
             'program' => $student->user->program?->code,
         ];
+    }
+
+    /**
+     * The student's ranked partner choices (student-preference programs; empty otherwise).
+     *
+     * @return list<array{choice: int, partner_id: int, company_name: string}>
+     */
+    private function preferenceList(Student $student): array
+    {
+        if ($student->user->program?->placement_method !== PlacementMethod::StudentPreference) {
+            return [];
+        }
+
+        return $student->placementPreferences()->with('industryPartner:id,user_id,company_name')->get()
+            ->map(fn (PlacementPreference $p) => [
+                'choice' => $p->choice,
+                'partner_id' => $p->industryPartner->user_id,
+                'company_name' => $p->industryPartner->company_name,
+            ])->all();
     }
 
     /**
@@ -628,6 +826,8 @@ class RecommendationService
             'city' => $student->city,
             'province' => $student->province->value,
             'has_home_location' => $student->home_location !== null,
+            'placement_method' => $student->user->program?->placement_method->value,
+            'preferences' => $this->preferenceList($student),
             'skills' => $list,
             'placement' => $deployment ? [
                 'deployment_id' => $deployment->id,

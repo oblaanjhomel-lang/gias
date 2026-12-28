@@ -40,6 +40,9 @@ const states: ChipState[] = [
 const accepted = computed(() =>
   allPrograms.value.filter((p) => savedAcceptedIds.value.includes(p.id)),
 )
+const activeMethod = computed(
+  () => accepted.value.find((p) => p.id === activeProgramId.value)?.placement_method ?? 'skills',
+)
 const programsDirty = computed(
   () => [...acceptedIds.value].sort().join() !== [...savedAcceptedIds.value].sort().join(),
 )
@@ -278,6 +281,21 @@ const primary =
               :aria-labelledby="`tab-${activeProgramId}`"
               class="mt-4"
             >
+              <p
+                v-if="activeMethod !== 'skills'"
+                class="mb-3 rounded-md border-l-[3px] border-accent bg-accent/10 px-3 py-2 text-sm text-ink"
+              >
+                <template v-if="activeMethod === 'random_draw'">
+                  This program places students by random draw, so the skills you need from it aren’t
+                  used for matching right now. GIAS assigns its students to the nearest partner with
+                  an open slot.
+                </template>
+                <template v-else>
+                  This program places students by their own choices, so the skills you need from it
+                  aren’t used for matching right now. Its students rank the partners they’d like,
+                  and their OJT Coordinator places them.
+                </template>
+              </p>
               <p v-if="loadingSkills" class="text-sm text-ink/70">Loading skills…</p>
               <p v-else-if="!available.length" class="text-sm text-ink/70">
                 This program has no skills yet. Its OJT Coordinator adds them.
@@ -325,7 +343,16 @@ const primary =
               <span class="block font-mono text-[11px] font-medium text-ink/70 uppercase">{{
                 row.program.code
               }}</span>
-              <span class="block text-sm text-ink">
+              <span v-if="row.placement_method === 'random_draw'" class="block text-sm text-ink">
+                Random draw: GIAS assigns students to the nearest partner with an open slot
+              </span>
+              <span
+                v-else-if="row.placement_method === 'student_preference'"
+                class="block text-sm text-ink"
+              >
+                Student preference: students choose the partners they’d like
+              </span>
+              <span v-else class="block text-sm text-ink">
                 <span class="font-mono font-medium text-brand">{{ row.good_fit }}</span> of
                 {{ row.assessed_unplaced }} assessed students fit your needs
               </span>

@@ -4,8 +4,8 @@ import type { FaceCapture, FaceEnrolment } from '@/types/face'
 
 export type ApprovalTab = 'partners' | 'students'
 
-/** `rejected` is shown as "Returned". */
-export type ApprovalStatus = 'pending' | 'rejected'
+/** `rejected` is shown as "Returned"; `approved` lists a past school year's students. */
+export type ApprovalStatus = 'pending' | 'rejected' | 'approved'
 
 /** In-page result of an action, shown on the card until the next refresh. */
 export type ApprovalOutcome = 'approved' | 'returned'

@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role', 'status', 'program_id', 'email_notifications'])]
+#[Fillable(['name', 'email', 'password', 'role', 'status', 'program_id', 'institute_id', 'email_notifications'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -50,6 +50,39 @@ class User extends Authenticatable
     public function program(): BelongsTo
     {
         return $this->belongsTo(Program::class);
+    }
+
+    /**
+     * The institute an Institute Dean heads (null for every other role).
+     *
+     * @return BelongsTo<Institute, $this>
+     */
+    public function institute(): BelongsTo
+    {
+        return $this->belongsTo(Institute::class);
+    }
+
+    /**
+     * Ids of the programs whose students and records this user works with: null = every
+     * program (Admin), a Dean's institute's programs, or the user's own program. An empty
+     * list means none.
+     *
+     * @return list<int>|null
+     */
+    public function programScope(): ?array
+    {
+        return match ($this->role) {
+            UserRole::Admin => null,
+            UserRole::Dean => $this->institute?->programs->modelKeys() ?? [],
+            default => $this->program_id !== null ? [(int) $this->program_id] : [],
+        };
+    }
+
+    public function managesProgram(?int $programId): bool
+    {
+        $scope = $this->programScope();
+
+        return $scope === null || ($programId !== null && in_array($programId, $scope, true));
     }
 
     /**

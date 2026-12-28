@@ -15,6 +15,8 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isAuthenticated: (state): boolean => state.user !== null,
     role: (state): Role | null => state.user?.role ?? null,
+    /** Admin, or a Dean (the same pages, limited to their institute). */
+    isAdminLevel: (state): boolean => state.user?.role === 'admin' || state.user?.role === 'dean',
     homeRoute(): string {
       return this.role ? roleHome[this.role] : '/login'
     },

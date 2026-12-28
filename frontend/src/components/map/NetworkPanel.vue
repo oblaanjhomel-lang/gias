@@ -2,8 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { formatDate } from '@/lib/format'
 import { useMapStore } from '@/stores/map'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import { PROVINCES, type Province } from '@/types/accounts'
-import { SATURATIONS, type Saturation } from '@/types/map'
+import { SATURATIONS, type HeatMetric, type LegendSaturation, type MapView } from '@/types/map'
+import { HEAT_GRADIENT } from './heatLayer'
 import { SATURATION_STYLE } from './mapMarkers'
 
 /** Admin / coordinator side panel: summary, filters, legend, partner list, pin tools. */
@@ -11,17 +13,34 @@ const props = defineProps<{ isAdmin: boolean }>()
 const emit = defineEmits<{ focus: [id: number]; place: [id: number, company: string] }>()
 
 const store = useMapStore()
+/** Past school years show who hosted interns then: no open slots, coverage or pin tools. */
+const years = useViewedYearStore()
 
-const legend = computed<Saturation[]>(() =>
+const legend = computed<LegendSaturation[]>(() =>
   props.isAdmin ? SATURATIONS : SATURATIONS.filter((s) => s !== 'pending'),
 )
 
-const legendLabels: Record<Saturation, string> = {
+const legendLabels: Record<LegendSaturation, string> = {
   open: 'Open (3+ slots)',
   near: 'Nearly full (1–2 slots)',
   full: 'Full',
   pending: 'Pending approval',
 }
+
+const views: { key: MapView; label: string }[] = [
+  { key: 'pins', label: 'Pins' },
+  { key: 'heat', label: 'Heat map' },
+]
+
+const heatMetrics: { key: HeatMetric; label: string; empty: string }[] = [
+  { key: 'partners', label: 'Number of partners', empty: 'approved partners' },
+  { key: 'interns', label: 'Interns deployed', empty: 'deployed interns' },
+  { key: 'open_slots', label: 'Open slots', empty: 'open slots' },
+]
+const heatChoices = computed(() =>
+  years.isPast ? heatMetrics.filter((m) => m.key !== 'open_slots') : heatMetrics,
+)
+const heatEmpty = computed(() => heatMetrics.find((m) => m.key === store.heatMetric)?.empty)
 
 const province = computed({
   get: () => store.filters.province,
@@ -71,6 +90,9 @@ const chip =
       <h1 class="mt-1 font-serif text-xl leading-snug font-semibold text-ink">
         Industry Partners &amp; Deployment Sites
       </h1>
+      <p v-if="years.isPast" class="mt-1 text-xs leading-relaxed text-ink/70">
+        Partners that hosted interns in {{ years.pastLabel }}.
+      </p>
     </header>
 
     <!-- Summary -->
@@ -83,18 +105,18 @@ const chip =
           </dd>
         </div>
         <div class="rounded-md bg-canvas px-3 py-2.5">
-          <dt :class="sectionLabel">Interns deployed</dt>
+          <dt :class="sectionLabel">{{ years.isPast ? 'Interns hosted' : 'Interns deployed' }}</dt>
           <dd class="font-mono text-xl font-medium text-ink">
             {{ store.summary?.interns_deployed ?? '–' }}
           </dd>
         </div>
-        <div class="rounded-md bg-canvas px-3 py-2.5">
+        <div v-if="!years.isPast" class="rounded-md bg-canvas px-3 py-2.5">
           <dt :class="sectionLabel">Open slots</dt>
           <dd class="font-mono text-xl font-medium text-ink">
             {{ store.summary?.open_slots ?? '–' }}
           </dd>
         </div>
-        <div class="rounded-md bg-canvas px-3 py-2.5">
+        <div v-if="!years.isPast" class="rounded-md bg-canvas px-3 py-2.5">
           <dt :class="sectionLabel">Coverage</dt>
           <dd class="font-mono text-xl font-medium text-brand">{{ coveragePercent }}</dd>
         </div>
@@ -103,6 +125,53 @@ const chip =
         {{ coverage.within_radius }} of {{ coverage.students_unplaced }} unplaced students live
         within {{ coverage.radius_km }} km of a partner with open slots.
       </p>
+    </section>
+
+    <!-- Pins or heat map -->
+    <section>
+      <h2 :class="sectionLabel">Map view</h2>
+      <div role="group" aria-label="Map view" class="mt-2 grid grid-cols-2 gap-1.5">
+        <button
+          v-for="view in views"
+          :key="view.key"
+          type="button"
+          :aria-pressed="store.view === view.key"
+          class="h-9 rounded-md border text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          :class="
+            store.view === view.key
+              ? 'border-brand bg-brand text-white'
+              : 'border-ink/20 text-ink hover:border-brand'
+          "
+          @click="store.view = view.key"
+        >
+          {{ view.label }}
+        </button>
+      </div>
+
+      <div v-if="store.view === 'heat'" class="mt-3">
+        <label for="map-heat-metric" class="text-sm text-ink/75">Heat shows</label>
+        <select
+          id="map-heat-metric"
+          v-model="store.heatMetric"
+          class="mt-1 block h-10 w-full rounded-md border border-ink/25 bg-white px-3 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand"
+        >
+          <option v-for="m in heatChoices" :key="m.key" :value="m.key">{{ m.label }}</option>
+        </select>
+        <p v-if="!store.heatPoints.length" class="mt-2 text-sm text-ink/70">
+          No {{ heatEmpty }} match these filters.
+        </p>
+        <template v-else>
+          <div
+            aria-hidden="true"
+            class="mt-3 h-2.5 rounded-full"
+            :style="{ background: HEAT_GRADIENT }"
+          />
+          <div class="mt-1 flex justify-between text-xs text-ink/70">
+            <span>Fewer</span>
+            <span>More</span>
+          </div>
+        </template>
+      </div>
     </section>
 
     <!-- Program -->
@@ -155,7 +224,7 @@ const chip =
     </section>
 
     <!-- Saturation legend (each row filters) -->
-    <fieldset>
+    <fieldset v-if="!years.isPast">
       <legend :class="sectionLabel">Saturation</legend>
       <div class="mt-2 space-y-1.5">
         <label
@@ -170,6 +239,7 @@ const chip =
             @change="store.toggleSaturation(s)"
           />
           <span
+            v-if="store.view === 'pins'"
             aria-hidden="true"
             class="size-3 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(20_24_29/0.25)]"
             :style="{ background: SATURATION_STYLE[s].fill }"
@@ -180,7 +250,7 @@ const chip =
     </fieldset>
 
     <!-- Coverage radius -->
-    <section class="space-y-2">
+    <section v-if="!years.isPast" class="space-y-2">
       <label class="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
         <input
           v-model="store.showCoverage"
@@ -245,7 +315,7 @@ const chip =
     </section>
 
     <!-- Admin pin tools -->
-    <section v-if="isAdmin" class="space-y-3">
+    <section v-if="isAdmin && !years.isPast" class="space-y-3">
       <button
         type="button"
         :aria-pressed="store.editMode"
@@ -312,9 +382,12 @@ const chip =
               class="shrink-0 font-mono text-xs font-medium"
               :style="{ color: SATURATION_STYLE[feature.properties.saturation].text }"
             >
-              {{ feature.properties.filled }}/{{ feature.properties.intern_slots }}
+              {{ feature.properties.filled
+              }}<template v-if="!years.isPast">/{{ feature.properties.intern_slots }}</template>
               <span class="sr-only">
-                interns, {{ SATURATION_STYLE[feature.properties.saturation].label }}
+                interns<template v-if="!years.isPast"
+                  >, {{ SATURATION_STYLE[feature.properties.saturation].label }}</template
+                >
               </span>
             </span>
           </button>
@@ -323,7 +396,15 @@ const chip =
     </section>
 
     <p class="text-xs leading-relaxed text-ink/70">
-      Marker size grows with interns deployed · addresses located at registration
+      <template v-if="store.view === 'pins'">
+        Marker size grows with interns {{ years.isPast ? 'hosted' : 'deployed' }} · addresses
+        located at registration
+      </template>
+      <template v-else>
+        Colours compare areas with the hottest spot at this zoom<template v-if="!years.isPast">
+          · pending partners add no heat</template
+        >
+      </template>
     </p>
   </div>
 </template>

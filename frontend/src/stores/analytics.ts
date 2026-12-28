@@ -5,6 +5,7 @@ import type { AcademicTerm, AnalyticsFilters, AnalyticsOverview } from '@/types/
 
 /** Drops responses from superseded requests (fast filter changes). */
 let latestRequest = 0
+let latestTerms = 0
 let termsPromise: Promise<void> | null = null
 
 function emptyFilters(): AnalyticsFilters {
@@ -27,15 +28,23 @@ export const useAnalyticsStore = defineStore('analytics', {
     /** Loads the term list once per page load; later calls reuse the same promise. */
     loadTerms(): Promise<void> {
       termsPromise ??= (async () => {
+        const request = ++latestTerms
         try {
           const result = await analyticsApi.terms()
+          if (request !== latestTerms) return // another school year was chosen meanwhile
           this.terms = result.terms
           this.currentTerm = result.current
         } catch {
-          termsPromise = null // retry next time; the breadcrumb simply omits the term
+          if (request === latestTerms) termsPromise = null // retry next time; the breadcrumb simply omits the term
         }
       })()
       return termsPromise
+    },
+
+    /** Loads the terms again (after the admin starts a new school year). */
+    reloadTerms(): Promise<void> {
+      termsPromise = null
+      return this.loadTerms()
     },
 
     async fetch(): Promise<void> {
@@ -63,8 +72,11 @@ export const useAnalyticsStore = defineStore('analytics', {
       return this.fetch()
     },
 
-    /** Called on sign-out. */
+    /** Called on sign-out and when another school year is chosen. */
     clear(): void {
+      // Drop responses still on their way.
+      latestRequest++
+      latestTerms++
       termsPromise = null
       this.$reset()
     },

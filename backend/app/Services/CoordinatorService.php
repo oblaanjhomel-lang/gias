@@ -12,22 +12,30 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * OJT Coordinator accounts: an admin manages every program's, a dean their institute's.
+ */
 class CoordinatorService
 {
-    public function __construct(private readonly AccountService $accounts) {}
+    public function __construct(
+        private readonly AccountService $accounts,
+        private readonly ProgramAccessService $access,
+    ) {}
 
     /**
      * @param  array{search?: string|null, status?: string|null}  $filters
      * @return array{coordinators: LengthAwarePaginator<int, User>, programs_without_active_coordinator: Collection<int, Program>}
      */
-    public function list(array $filters): array
+    public function list(User $actor, array $filters): array
     {
         $search = trim($filters['search'] ?? '');
         $like = $this->accounts->containsPattern($search);
+        $scope = $actor->programScope();
 
         $coordinators = User::query()
             ->where('role', UserRole::Coordinator)
             ->with('program')
+            ->when($scope !== null, fn (Builder $q) => $q->whereIn('program_id', $scope))
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
                 ->whereLike('name', $like)
                 ->orWhereLike('email', $like)
@@ -39,15 +47,17 @@ class CoordinatorService
 
         return [
             'coordinators' => $coordinators,
-            'programs_without_active_coordinator' => $this->programsWithoutActiveCoordinator(),
+            'programs_without_active_coordinator' => $this->programsWithoutActiveCoordinator($scope),
         ];
     }
 
     /**
      * @param  array{name: string, email: string, program_id: int}  $data
      */
-    public function create(array $data): User
+    public function create(User $actor, array $data): User
     {
+        $this->access->authorize($actor, (int) $data['program_id']);
+
         $coordinator = DB::transaction(function () use ($data) {
             $this->ensureProgramIsFree((int) $data['program_id']);
 
@@ -72,6 +82,7 @@ class CoordinatorService
     public function update(User $actor, User $coordinator, array $data): User
     {
         $this->accounts->ensureManageable($actor, $coordinator);
+        $this->access->authorize($actor, (int) $data['program_id']);
 
         DB::transaction(function () use ($coordinator, $data) {
             $status = isset($data['status']) ? UserStatus::from($data['status']) : $coordinator->status;
@@ -137,11 +148,13 @@ class CoordinatorService
     }
 
     /**
+     * @param  list<int>|null  $scope  program ids (null = all)
      * @return Collection<int, Program>
      */
-    private function programsWithoutActiveCoordinator(): Collection
+    private function programsWithoutActiveCoordinator(?array $scope): Collection
     {
         return Program::query()
+            ->when($scope !== null, fn (Builder $q) => $q->whereIn('id', $scope))
             ->whereDoesntHave('users', fn (Builder $q) => $q
                 ->where('role', UserRole::Coordinator)
                 ->where('status', UserStatus::Active))

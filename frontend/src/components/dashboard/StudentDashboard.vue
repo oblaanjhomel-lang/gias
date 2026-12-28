@@ -5,11 +5,14 @@ import StatCard from '@/components/charts/StatCard.vue'
 import DashboardFrame from '@/components/dashboard/DashboardFrame.vue'
 import TableCard from '@/components/dashboard/TableCard.vue'
 import { formatDate, formatHours, plural } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
 import type { NextStep, StudentDashboard } from '@/types/dashboard'
 
 const props = defineProps<{ data: StudentDashboard }>()
 
 const stats = computed(() => props.data.stats)
+const auth = useAuthStore()
+const byPreference = computed(() => auth.user?.program?.placement_method === 'student_preference')
 const remaining = computed(() =>
   stats.value ? Math.max(0, stats.value.required_hours - stats.value.signed_hours) : 0,
 )
@@ -76,12 +79,24 @@ const reportStatus: Record<string, string> = {
         class="rounded-[10px] border border-dashed border-ink/20 bg-white px-6 py-10 text-center lg:col-span-2"
       >
         <h2 class="font-serif text-xl font-semibold text-ink">No placement yet</h2>
-        <p class="mx-auto mt-2 max-w-md text-sm text-ink/70">
+        <p v-if="byPreference" class="mx-auto mt-2 max-w-md text-sm text-ink/70">
+          Your program places students by their own choices. Rank up to 3 Industry Partners, and
+          your OJT Coordinator places you with your highest choice that still has an open slot.
+        </p>
+        <p v-else class="mx-auto mt-2 max-w-md text-sm text-ink/70">
           Your OJT Coordinator assigns your Industry Partner. Complete your skills assessment to be
           considered for placement, and explore partners near you.
         </p>
         <div class="mt-5 flex justify-center gap-3">
           <RouterLink
+            v-if="byPreference"
+            to="/student/choices"
+            class="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            My partner choices
+          </RouterLink>
+          <RouterLink
+            v-else
             to="/student/assessments"
             class="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >

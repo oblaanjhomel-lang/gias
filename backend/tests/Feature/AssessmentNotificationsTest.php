@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AssessmentStatus;
+use App\Enums\PlacementMethod;
 use App\Models\Skill;
 use App\Notifications\AssessmentAttemptResetNotice;
 use App\Notifications\AssessmentAvailable;
@@ -79,5 +80,19 @@ class AssessmentNotificationsTest extends TestCase
 
         $this->travel(6)->days(); // next week
         $this->assertSame(2, app(ReminderService::class)->run()['assessment_reminders']);
+    }
+
+    public function test_students_of_a_random_draw_program_get_no_skills_test_notifications(): void
+    {
+        $this->bsit->update(['placement_method' => PlacementMethod::RandomDraw]);
+        Skill::where('program_id', $this->bsit->id)->where('name', '<>', self::SKILL_CODES['web'])->update(['is_active' => false]);
+        $student = $this->student($this->bsit, self::TAGUM, ready: false);
+        $draft = $this->skillsTest($this->bsit, ['web' => 10], status: AssessmentStatus::Draft);
+
+        $this->actingAs($this->coordinator, 'web')->postJson("/api/assessments/{$draft->id}/publish")->assertOk();
+
+        $this->assertSame(0, app(ReminderService::class)->run()['assessment_reminders']);
+        Notification::assertNotSentTo($student->user, AssessmentAvailable::class);
+        Notification::assertNotSentTo($student->user, AssessmentReminder::class);
     }
 }

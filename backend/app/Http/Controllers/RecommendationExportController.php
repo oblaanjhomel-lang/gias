@@ -16,7 +16,7 @@ class RecommendationExportController extends Controller
     public function __invoke(ExportRecommendationsRequest $request): StreamedResponse
     {
         return $request->validated('type') === 'placements'
-            ? $this->exportService->placements()
-            : $this->exportService->feedback();
+            ? $this->exportService->placements($request->user())
+            : $this->exportService->feedback($request->user());
     }
 }

@@ -6,16 +6,22 @@ import StatusPill from '@/components/StatusPill.vue'
 import UserFormModal from '@/components/UserFormModal.vue'
 import { errorMessage } from '@/lib/apiErrors'
 import { useAccountsStore } from '@/stores/accounts'
+import { useAuthStore } from '@/stores/auth'
 import type {
   AccountTab,
   Coordinator,
+  Dean,
   GeocodeStatus,
   IndustryPartner,
   ManagedStatus,
   Status,
 } from '@/types/accounts'
 
+/** /admin/accounts and /dean/accounts (a dean: their institute's coordinators, and partners). */
 const store = useAccountsStore()
+const auth = useAuthStore()
+// Start clean: another account may have used this page since the app loaded.
+store.$reset()
 
 onMounted(() => {
   void store.load()
@@ -26,6 +32,7 @@ onMounted(() => {
 const tabs: { key: AccountTab; label: string }[] = [
   { key: 'coordinators', label: 'OJT Coordinators' },
   { key: 'partners', label: 'Industry Partners' },
+  ...(store.managesDeans ? [{ key: 'deans' as const, label: 'Deans' }] : []),
 ]
 
 function selectTab(key: AccountTab): void {
@@ -58,7 +65,36 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
   void nextTick(() => document.getElementById(`tab-${tab.key}`)?.focus())
 }
 
-const isCoordinators = computed(() => store.tab === 'coordinators')
+const isPartners = computed(() => store.tab === 'partners')
+
+/** Wording per tab. */
+const TEXT: Record<
+  AccountTab,
+  { add: string; plural: string; search: string; caption: string; empty: string }
+> = {
+  deans: {
+    add: 'Add dean',
+    plural: 'deans',
+    search: 'Search name, email, institute',
+    caption: 'Dean accounts',
+    empty: 'No dean accounts yet. Use “Add dean” to create the first one.',
+  },
+  coordinators: {
+    add: 'Add coordinator',
+    plural: 'coordinators',
+    search: 'Search name, email, program',
+    caption: 'OJT Coordinator accounts',
+    empty: 'No coordinator accounts yet. Use “Add coordinator” to create the first one.',
+  },
+  partners: {
+    add: 'Add industry partner',
+    plural: 'industry partners',
+    search: 'Search company, contact, city',
+    caption: 'Industry Partner accounts',
+    empty: 'No industry partner accounts yet. Use “Add industry partner” to create one.',
+  },
+}
+const text = computed(() => TEXT[store.tab])
 
 // Search (debounced, server-side) and status filter
 
@@ -80,12 +116,12 @@ const statusFilter = computed({
 const statusOptions = computed<{ value: Status | ''; label: string }[]>(() => [
   { value: '', label: 'All statuses' },
   { value: 'active', label: 'Active' },
-  ...(isCoordinators.value
-    ? []
-    : [
+  ...(isPartners.value
+    ? [
         { value: 'pending' as const, label: 'Pending' },
         { value: 'rejected' as const, label: 'Returned' },
-      ]),
+      ]
+    : []),
   { value: 'inactive', label: 'Inactive' },
 ])
 
@@ -107,17 +143,20 @@ function fail(error: unknown): void {
 // Add / edit modal
 
 const formOpen = ref(false)
+const editingDean = ref<Dean | null>(null)
 const editingCoordinator = ref<Coordinator | null>(null)
 const editingPartner = ref<IndustryPartner | null>(null)
 
 function openCreate(): void {
+  editingDean.value = null
   editingCoordinator.value = null
   editingPartner.value = null
   formOpen.value = true
 }
 
-function openEditCoordinator(row: Coordinator): void {
-  editingCoordinator.value = row
+function openEditStaff(row: Dean | Coordinator): void {
+  if ('institute' in row) editingDean.value = row
+  else editingCoordinator.value = row
   formOpen.value = true
 }
 
@@ -139,7 +178,8 @@ async function toggleStatus(id: number, name: string, current: Status): Promise<
   const next: ManagedStatus = current === 'active' ? 'inactive' : 'active'
   busyId.value = id
   try {
-    if (isCoordinators.value) await store.setCoordinatorStatus(id, next)
+    if (store.tab === 'deans') await store.setDeanStatus(id, next)
+    else if (store.tab === 'coordinators') await store.setCoordinatorStatus(id, next)
     else await store.setPartnerStatus(id, next)
     announce(
       next === 'inactive'
@@ -163,7 +203,8 @@ async function confirmDelete(): Promise<void> {
   const { id, name } = deleting.value
   deleteBusy.value = true
   try {
-    if (isCoordinators.value) await store.removeCoordinator(id)
+    if (store.tab === 'deans') await store.removeDean(id)
+    else if (store.tab === 'coordinators') await store.removeCoordinator(id)
     else await store.removePartner(id)
     announce(`Deleted ${name}.`)
   } catch (e) {
@@ -184,6 +225,10 @@ const missingCoordinatorPrograms = computed(() =>
   listFormat.format(store.programsWithoutCoordinator.map((p) => p.code)),
 )
 
+const missingDeanInstitutes = computed(() =>
+  listFormat.format(store.institutesWithoutDean.map((i) => i.code)),
+)
+
 const geocodeNotes: Record<GeocodeStatus, { text: string; class: string }> = {
   located: { text: 'Located', class: 'text-brand' },
   failed: { text: 'Address not found — fix on the map later', class: 'text-accent-ink' },
@@ -191,14 +236,20 @@ const geocodeNotes: Record<GeocodeStatus, { text: string; class: string }> = {
   pending: { text: 'Not located yet', class: 'text-ink/70' },
 }
 
-const rows = computed(() => (isCoordinators.value ? store.coordinators : store.partners))
+/** Deans and coordinators share one table layout. */
+const staffRows = computed<(Dean | Coordinator)[]>(() =>
+  store.tab === 'deans' ? store.deans : store.coordinators,
+)
+/** The map shows approved and pending partners that have a location. */
+const isOnMap = (row: IndustryPartner) =>
+  row.latitude !== null && (row.status === 'active' || row.status === 'pending')
+
+const rows = computed(() => (isPartners.value ? store.partners : staffRows.value))
 const columnCount = 5
 
 const emptyMessage = computed(() => {
   if (store.hasFilters) return 'No accounts match your search or filter.'
-  return isCoordinators.value
-    ? 'No coordinator accounts yet. Use “Add coordinator” to create the first one.'
-    : 'No industry partner accounts yet. Use “Add industry partner” to create one.'
+  return text.value.empty
 })
 
 const actionButton =
@@ -212,8 +263,14 @@ const actionButton =
       <div>
         <h1 class="font-serif text-[26px] leading-tight font-semibold text-ink">User accounts</h1>
         <p class="mt-1 max-w-2xl text-sm text-ink/70">
-          Create and manage OJT Coordinator and Industry Partner accounts. Coordinator accounts can
-          only be created here.
+          <template v-if="store.managesDeans">
+            Create and manage Dean, OJT Coordinator and Industry Partner accounts. Each institute
+            has one active dean, and dean and coordinator accounts can only be created here.
+          </template>
+          <template v-else>
+            Create and manage {{ auth.user?.institute?.code }} coordinator accounts, and Industry
+            Partner accounts. Coordinator accounts can only be created here.
+          </template>
         </p>
       </div>
       <button
@@ -222,7 +279,7 @@ const actionButton =
         @click="openCreate"
       >
         <span aria-hidden="true" class="text-base leading-none">+</span>
-        {{ isCoordinators ? 'Add coordinator' : 'Add industry partner' }}
+        {{ text.add }}
       </button>
     </div>
 
@@ -289,17 +346,13 @@ const actionButton =
         </div>
 
         <div class="flex flex-wrap items-center gap-3 pb-3">
-          <label for="accounts-search" class="sr-only">
-            Search {{ isCoordinators ? 'coordinators' : 'industry partners' }}
-          </label>
+          <label for="accounts-search" class="sr-only">Search {{ text.plural }}</label>
           <input
             id="accounts-search"
             v-model="searchInput"
             type="search"
             autocomplete="off"
-            :placeholder="
-              isCoordinators ? 'Search name, email, program' : 'Search company, contact, city'
-            "
+            :placeholder="text.search"
             class="h-10 w-64 rounded-md border border-ink/25 bg-white px-3 text-sm text-ink placeholder:text-ink/50 focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand"
           />
           <label for="accounts-status" class="sr-only">Filter by status</label>
@@ -322,7 +375,13 @@ const actionButton =
         :aria-busy="store.loading"
       >
         <p
-          v-if="isCoordinators && store.programsWithoutCoordinator.length"
+          v-if="store.tab === 'deans' && store.institutesWithoutDean.length"
+          class="border-b border-accent/40 bg-accent/15 px-5 py-2.5 text-sm font-medium text-accent-ink"
+        >
+          No active dean for {{ missingDeanInstitutes }}.
+        </p>
+        <p
+          v-if="store.tab === 'coordinators' && store.programsWithoutCoordinator.length"
           class="border-b border-accent/40 bg-accent/15 px-5 py-2.5 text-sm text-ink"
         >
           <span class="font-medium text-accent-ink"
@@ -335,15 +394,17 @@ const actionButton =
           <table class="w-full text-left text-sm">
             <caption class="sr-only">
               {{
-                isCoordinators ? 'OJT Coordinator accounts' : 'Industry Partner accounts'
+                text.caption
               }}
             </caption>
             <thead
               class="bg-canvas/60 font-mono text-[11px] tracking-[0.06em] text-ink/70 uppercase"
             >
-              <tr v-if="isCoordinators">
+              <tr v-if="!isPartners">
                 <th scope="col" class="px-5 py-3 font-medium">Name</th>
-                <th scope="col" class="px-5 py-3 font-medium">Program</th>
+                <th scope="col" class="px-5 py-3 font-medium">
+                  {{ store.tab === 'deans' ? 'Institute' : 'Program' }}
+                </th>
                 <th scope="col" class="px-5 py-3 font-medium">Created</th>
                 <th scope="col" class="px-5 py-3 font-medium">Status</th>
                 <th scope="col" class="px-5 py-3 text-right font-medium">Actions</th>
@@ -369,15 +430,24 @@ const actionButton =
                 </td>
               </tr>
 
-              <!-- Coordinators -->
-              <template v-if="isCoordinators">
-                <tr v-for="row in store.coordinators" :key="row.id" class="align-top">
+              <!-- Deans and coordinators -->
+              <template v-if="!isPartners">
+                <tr v-for="row in staffRows" :key="row.id" class="align-top">
                   <td class="px-5 py-3.5">
                     <p class="font-medium text-ink">{{ row.name }}</p>
                     <p class="text-ink/70">{{ row.email }}</p>
                   </td>
                   <td class="px-5 py-3.5">
-                    <template v-if="row.program">
+                    <template v-if="'institute' in row">
+                      <p class="font-mono text-xs font-medium text-ink">
+                        {{ row.institute?.code }}
+                      </p>
+                      <p class="text-ink/70">{{ row.institute?.name }}</p>
+                      <p class="mt-1 max-w-sm text-xs text-ink/70">
+                        {{ (row.institute?.programs ?? []).map((p) => p.code).join(', ') }}
+                      </p>
+                    </template>
+                    <template v-else-if="row.program">
                       <p class="font-mono text-xs font-medium text-ink">{{ row.program.code }}</p>
                       <p class="text-ink/70">{{ row.program.name }}</p>
                     </template>
@@ -396,7 +466,7 @@ const actionButton =
                           actionButton,
                           'text-brand hover:bg-brand/5 focus-visible:outline-brand',
                         ]"
-                        @click="openEditCoordinator(row)"
+                        @click="openEditStaff(row)"
                       >
                         Edit
                       </button>
@@ -440,6 +510,14 @@ const actionButton =
                     <p class="text-xs" :class="geocodeNotes[row.geocode_status].class">
                       {{ geocodeNotes[row.geocode_status].text }}
                     </p>
+                    <RouterLink
+                      v-if="isOnMap(row)"
+                      :to="{ path: `${auth.homeRoute}/map`, query: { partner: row.id } }"
+                      :aria-label="`View ${row.company_name} on map`"
+                      class="mt-0.5 inline-block rounded text-xs font-medium text-brand underline underline-offset-2 hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    >
+                      View on map
+                    </RouterLink>
                   </td>
                   <td class="px-5 py-3.5 font-mono text-ink">{{ row.intern_slots }}</td>
                   <td class="px-5 py-3.5"><StatusPill :status="row.status" /></td>
@@ -459,7 +537,7 @@ const actionButton =
                       <!-- Self-registered and awaiting approval: review it in the approvals queue. -->
                       <RouterLink
                         v-if="row.status === 'pending'"
-                        :to="{ name: 'admin-approvals' }"
+                        :to="`${auth.homeRoute}/approvals`"
                         :aria-label="`Review ${row.company_name}'s registration`"
                         :class="[
                           actionButton,
@@ -536,6 +614,7 @@ const actionButton =
     <UserFormModal
       v-if="formOpen"
       :kind="store.tab"
+      :dean="editingDean"
       :coordinator="editingCoordinator"
       :partner="editingPartner"
       @close="formOpen = false"

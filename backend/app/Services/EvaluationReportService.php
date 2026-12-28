@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Evaluation reporting. Aggregates run in SQL over the jsonb ratings (no row-by-row loading).
- * Scope: coordinator = own program; admin = all.
+ * Scope: coordinator = own program; dean = own institute; admin = all.
  * "Evaluated" means submitted or reviewed (drafts and returned ones don't count).
  */
 class EvaluationReportService
@@ -26,15 +26,16 @@ class EvaluationReportService
 
     /**
      * $deploymentIds (a subquery selecting deployment ids) narrows the viewer's scope further,
-     * e.g. to one term and province for analytics.
+     * e.g. to one term and province for analytics. Without it: the school year being viewed.
      *
      * @return array<string, mixed>
      */
     public function summary(User $viewer, ?EvaluationType $type, mixed $deploymentIds = null): array
     {
-        $scopeIds = $this->monitoring->inScope($viewer)
-            ->when($deploymentIds !== null, fn ($q) => $q->whereIn('deployments.id', $deploymentIds))
-            ->select('deployments.id');
+        $scopeIds = ($deploymentIds === null
+            ? $this->monitoring->inYear($viewer)
+            : $this->monitoring->inScope($viewer)->whereIn('deployments.id', $deploymentIds)
+        )->select('deployments.id');
         $evaluations = fn (): QueryBuilder => DB::table('evaluations as e')
             ->join('deployments as d', 'd.id', '=', 'e.deployment_id')
             ->whereIn('d.id', $scopeIds)
@@ -76,9 +77,9 @@ class EvaluationReportService
     }
 
     /**
-     * Admin CSV for one evaluation type.
+     * CSV for one evaluation type (admin: all; dean: own institute).
      */
-    public function exportCsv(EvaluationType $type): StreamedResponse
+    public function exportCsv(User $viewer, EvaluationType $type): StreamedResponse
     {
         $criteria = EvaluationService::criteria();
 
@@ -87,9 +88,10 @@ class EvaluationReportService
             array_merge(['student', 'student_number', 'program', 'partner', 'type'], array_values($criteria), [
                 'partner_mean', 'coordinator_rating', 'final_rating', 'status', 'reviewed_at',
             ]),
-            function () use ($type, $criteria) {
+            function () use ($viewer, $type, $criteria) {
                 $rows = Evaluation::query()
                     ->where('type', $type)
+                    ->whereIn('deployment_id', $this->monitoring->inYear($viewer)->select('deployments.id'))
                     ->with(['deployment.student.user.program', 'deployment.industryPartner'])
                     ->orderBy('id')
                     ->lazy();

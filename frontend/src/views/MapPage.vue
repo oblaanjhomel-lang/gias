@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import FindPartnerPanel from '@/components/map/FindPartnerPanel.vue'
 import GiasMap from '@/components/map/GiasMap.vue'
 import NetworkPanel from '@/components/map/NetworkPanel.vue'
@@ -10,28 +11,35 @@ import type { LatLng } from '@/types/map'
 
 /**
  * /admin/map, /coordinator/map, /partner/map ("Our site on map"), /student/map ("Find a partner").
- * Fills the content area: a 300px panel, then the map.
+ * Fills the content area: a 300px panel, then the map. `?partner={id}` opens on that partner.
  */
+const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 const store = useMapStore()
 const role = computed(() => auth.role!)
-const isNetwork = computed(() => role.value === 'admin' || role.value === 'coordinator')
+const isNetwork = computed(() => auth.isAdminLevel || role.value === 'coordinator')
+
+const partnersPath = computed(() => `${auth.homeRoute}/partners`)
 
 const map = ref<InstanceType<typeof GiasMap> | null>(null)
 
-function load(): void {
-  void store.load(role.value, auth.user?.program?.id ?? null)
+async function load(): Promise<void> {
+  await store.load(role.value, auth.user?.program?.id ?? null)
+  if (!route.query.partner) return
+  await nextTick() // the map draws its markers first
+  map.value?.showPartner(Number(route.query.partner))
 }
 
 onMounted(() => {
   store.$reset()
-  load()
+  void load()
 })
 
 // Which markers can be dragged right now
 const draggableIds = computed<number[]>(() => {
   if (!store.editMode) return []
-  if (role.value === 'admin') return store.features.map((f) => f.id)
+  if (auth.isAdminLevel) return store.features.map((f) => f.id)
   if (role.value === 'partner') return store.features.map((f) => f.id) // only their own is returned
   return []
 })
@@ -119,7 +127,7 @@ const barButton =
 
         <NetworkPanel
           v-if="isNetwork"
-          :is-admin="role === 'admin'"
+          :is-admin="auth.isAdminLevel"
           @focus="focus"
           @place="startPlacing"
         />
@@ -155,7 +163,9 @@ const barButton =
         ref="map"
         :config="store.config"
         :features="store.features"
+        :partners-path="partnersPath"
         :home="store.home"
+        :heat="isNetwork && store.view === 'heat' ? store.heatPoints : null"
         :show-coverage="isNetwork && store.showCoverage"
         :radius-km="store.radiusKm"
         :draggable-ids="draggableIds"
@@ -163,6 +173,7 @@ const barButton =
         :draft="store.draft"
         @marker-moved="onMarkerMoved"
         @place="store.placeDraft"
+        @open-partner="(id) => router.push(`${partnersPath}/${id}`)"
         @draft-moved="store.placeDraft"
       />
 

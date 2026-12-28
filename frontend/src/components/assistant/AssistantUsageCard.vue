@@ -4,7 +4,7 @@ import * as assistantApi from '@/api/assistant'
 import { errorMessage } from '@/lib/apiErrors'
 import type { AssistantUsage } from '@/types/assistant'
 
-/** Admin analytics (Module 11): GIAS Assistant usage by role, last 30 days. Numbers only. */
+/** Admin and dean analytics (Module 11): GIAS Assistant usage by role, last 30 days. Numbers only. */
 const usage = ref<AssistantUsage | null>(null)
 const error = ref<string | null>(null)
 
@@ -18,6 +18,7 @@ onMounted(async () => {
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Admin',
+  dean: 'Deans',
   coordinator: 'Coordinators',
   partner: 'Partners',
   student: 'Students',

@@ -48,6 +48,25 @@
     box-shadow: 0 1px 3px rgb(20 24 29 / 0.45);
   }
 
+  .gias-heat {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+
+  .gias-heat-dot {
+    display: block;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    margin: 3px;
+    border: 2px solid #fff;
+    border-radius: 9999px;
+    background: var(--color-ink);
+    box-shadow: 0 1px 3px rgb(20 24 29 / 0.45);
+  }
+
   .gias-campus {
     display: grid;
     place-items: center;
@@ -101,6 +120,23 @@
     font-size: 16px;
     font-weight: 600;
     line-height: 1.25;
+  }
+
+  /* !important: Leaflet's own (unlayered) link colour would win otherwise. */
+  .gias-popup__link {
+    color: var(--color-brand) !important;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .gias-popup__link:hover {
+    color: var(--color-brand-dark) !important;
+  }
+
+  .gias-popup__link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 
   .gias-popup__muted {

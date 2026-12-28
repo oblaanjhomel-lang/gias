@@ -5,7 +5,7 @@ import * as programsApi from '@/api/programs'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import type { Program } from '@/types/accounts'
 
-/** Admin: "Required OJT hours per program". */
+/** Admin and dean: "Required OJT hours per program". */
 const emit = defineEmits<{ saved: [message: string] }>()
 
 const programs = ref<Program[]>([])
@@ -14,7 +14,7 @@ const errors = reactive<Record<number, string | undefined>>({})
 const saving = ref<number | null>(null)
 
 onMounted(async () => {
-  programs.value = await programsApi.list()
+  programs.value = await programsApi.listManaged()
   for (const p of programs.value) values[p.id] = p.required_ojt_hours ?? 486
 })
 

@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\EvaluationType;
-use App\Enums\UserRole;
 use App\Models\Program;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -16,10 +15,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * GET /api/reports/{type}?format=csv|pdf — the same scope and filters as Analytics.
- *  deployments  admin, coordinator (own program)
- *  partners     admin only
- *  programs     admin, coordinator (own row)
- *  algorithms   admin, coordinator (own program)
+ *  deployments  admin, dean (own institute), coordinator (own program)
+ *  partners     admin, dean
+ *  programs     admin, dean (own institute), coordinator (own row)
+ *  algorithms   admin, dean (own institute), coordinator (own program)
  */
 class ReportService
 {
@@ -97,8 +96,8 @@ class ReportService
 
     private function authorize(User $viewer, string $type): void
     {
-        if ($type === 'partners' && $viewer->role !== UserRole::Admin) {
-            throw new AuthorizationException('Only the Admin can export the partner directory.');
+        if ($type === 'partners' && ! $viewer->role->isAdminLevel()) {
+            throw new AuthorizationException('Only an Admin or Dean can export the partner directory.');
         }
     }
 
@@ -189,8 +188,8 @@ class ReportService
     {
         [$start, $end] = $this->analytics->termDates($scope['term']);
         $filledSql = "(select count(*) from deployments x join students xs on xs.id = x.student_id join users xu on xu.id = xs.user_id where x.industry_partner_id = ip.id and x.status <> 'withdrawn' and x.start_date between ? and ?"
-            .($scope['program_id'] !== null ? ' and xu.program_id = ?' : '').')';
-        $bindings = array_merge([$start, $end], $scope['program_id'] !== null ? [$scope['program_id']] : []);
+            .($scope['program_ids'] !== null ? ' and xu.program_id = any(?::bigint[])' : '').')';
+        $bindings = array_merge([$start, $end], $scope['program_ids'] !== null ? ['{'.implode(',', $scope['program_ids']).'}'] : []);
 
         $rows = $this->analytics->activePartners($scope)
             ->selectRaw(
@@ -236,7 +235,7 @@ class ReportService
     {
         $program = $scope['program_id'] !== null
             ? (Program::query()->whereKey($scope['program_id'])->value('code') ?? 'No program')
-            : 'All programs';
+            : ($scope['institute'] !== null ? "All {$scope['institute']} programs" : 'All programs');
 
         return $program.' · '.($scope['province'] ?? 'All provinces');
     }

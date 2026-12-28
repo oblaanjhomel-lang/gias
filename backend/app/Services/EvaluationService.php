@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\DeploymentStatus;
 use App\Enums\EvaluationStatus;
 use App\Enums\EvaluationType;
-use App\Enums\UserRole;
 use App\Events\EvaluationReturned;
 use App\Events\EvaluationReviewed;
 use App\Events\EvaluationSubmitted;
@@ -231,9 +230,9 @@ class EvaluationService
         $relation = $type === EvaluationType::Midterm ? 'midterm' : 'final';
         $search = trim($filters['search'] ?? '');
         $like = '%'.addcslashes($search, '%_\\').'%';
-        $isAdmin = $viewer->role === UserRole::Admin;
+        $isAdmin = $viewer->role->isAdminLevel();
 
-        $base = fn () => $this->monitoring->inScope($viewer)
+        $base = fn () => $this->monitoring->inYear($viewer)
             ->whereIn('deployments.status', [DeploymentStatus::Active, DeploymentStatus::Completed, DeploymentStatus::Closed])
             ->when($isAdmin && ($filters['program_id'] ?? null), fn (Builder $q) => $q->whereHas(
                 'student.user', fn (Builder $u) => $u->where('program_id', (int) $filters['program_id']),

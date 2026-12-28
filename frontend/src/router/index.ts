@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import type { Role } from '@/types/auth'
 
@@ -11,6 +11,8 @@ declare module 'vue-router' {
     title?: string
     /** Page fills the content area: no padding, fixed viewport height (the map). */
     fullBleed?: boolean
+    /** Not about one school year's students: the same whichever year is being viewed. */
+    everyYear?: boolean
   }
 }
 
@@ -18,10 +20,13 @@ const DashboardPage = () => import('@/views/DashboardPage.vue')
 const AnalyticsPage = () => import('@/views/AnalyticsPage.vue')
 const ApprovalsPage = () => import('@/views/ApprovalsPage.vue')
 const MapPage = () => import('@/views/MapPage.vue')
+const PartnerDetailPage = () => import('@/views/PartnerDetailPage.vue')
 const RecommendationsPage = () => import('@/views/RecommendationsPage.vue')
 const MonitoringPage = () => import('@/views/MonitoringPage.vue')
 const EvaluationsPage = () => import('@/views/EvaluationsPage.vue')
 const AssessmentsPage = () => import('@/views/AssessmentsPage.vue')
+
+const ROLES: Role[] = ['admin', 'dean', 'coordinator', 'partner', 'student']
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -66,7 +71,7 @@ const router = createRouter({
           path: 'admin/accounts',
           name: 'admin-accounts',
           component: () => import('@/views/AccountsPage.vue'),
-          meta: { roles: ['admin'], title: 'User accounts' },
+          meta: { roles: ['admin'], title: 'User accounts', everyYear: true },
         },
         {
           path: 'admin/approvals',
@@ -122,6 +127,16 @@ const router = createRouter({
           component: MapPage,
           meta: { roles: ['student'], title: 'Find a partner', fullBleed: true },
         },
+        // A partner's details, opened from a company name on the map
+        ...ROLES.map((role) => ({
+          path: `${role}/partners/:partnerId(\\d+)`,
+          name: `${role}-partner-detail`,
+          component: PartnerDetailPage,
+          props: (route: RouteLocationNormalized) => ({
+            partnerId: Number(route.params.partnerId),
+          }),
+          meta: { roles: [role], title: 'Industry Partner' },
+        })),
         {
           path: 'admin/recommendations',
           name: 'admin-recommendations',
@@ -138,7 +153,13 @@ const router = createRouter({
           path: 'admin/skills',
           name: 'admin-skills',
           component: () => import('@/views/SkillsAdminPage.vue'),
-          meta: { roles: ['admin'], title: 'Matching settings' },
+          meta: { roles: ['admin'], title: 'Matching settings', everyYear: true },
+        },
+        {
+          path: 'admin/school-year',
+          name: 'admin-school-year',
+          component: () => import('@/views/SchoolYearPage.vue'),
+          meta: { roles: ['admin'], title: 'School year', everyYear: true },
         },
         {
           path: 'partner/skills',
@@ -177,6 +198,12 @@ const router = createRouter({
           component: () => import('@/views/StudentTestPage.vue'),
           props: (route) => ({ attemptId: Number(route.params.attemptId) }),
           meta: { roles: ['student'], title: 'Assessment' },
+        },
+        {
+          path: 'student/choices',
+          name: 'student-choices',
+          component: () => import('@/views/StudentChoicesPage.vue'),
+          meta: { roles: ['student'], title: 'My partner choices' },
         },
         {
           path: 'student/deployment',
@@ -238,12 +265,79 @@ const router = createRouter({
           component: AnalyticsPage,
           meta: { roles: ['coordinator'], title: 'Analytics' },
         },
+        // Institute Dean: the Admin's pages, limited to their institute by the API
+        {
+          path: 'dean',
+          name: 'dean',
+          component: DashboardPage,
+          meta: { roles: ['dean'], title: 'Dashboard' },
+        },
+        {
+          path: 'dean/accounts',
+          name: 'dean-accounts',
+          component: () => import('@/views/AccountsPage.vue'),
+          meta: { roles: ['dean'], title: 'User accounts', everyYear: true },
+        },
+        {
+          path: 'dean/approvals',
+          name: 'dean-approvals',
+          component: ApprovalsPage,
+          meta: { roles: ['dean'], title: 'Approvals' },
+        },
+        {
+          path: 'dean/map',
+          name: 'dean-map',
+          component: MapPage,
+          meta: { roles: ['dean'], title: 'GIS map', fullBleed: true },
+        },
+        {
+          path: 'dean/recommendations',
+          name: 'dean-recommendations',
+          component: RecommendationsPage,
+          meta: { roles: ['dean'], title: 'Placement recommendations' },
+        },
+        {
+          path: 'dean/skills',
+          name: 'dean-skills',
+          component: () => import('@/views/SkillsAdminPage.vue'),
+          meta: { roles: ['dean'], title: 'Matching settings', everyYear: true },
+        },
+        {
+          path: 'dean/school-year',
+          name: 'dean-school-year',
+          component: () => import('@/views/SchoolYearPage.vue'),
+          meta: { roles: ['dean'], title: 'School year', everyYear: true },
+        },
+        {
+          path: 'dean/assessments',
+          name: 'dean-assessments',
+          component: AssessmentsPage,
+          meta: { roles: ['dean'], title: 'Assessments' },
+        },
+        {
+          path: 'dean/monitoring',
+          name: 'dean-monitoring',
+          component: MonitoringPage,
+          meta: { roles: ['dean'], title: 'All deployments' },
+        },
+        {
+          path: 'dean/evaluations',
+          name: 'dean-evaluations',
+          component: EvaluationsPage,
+          meta: { roles: ['dean'], title: 'Evaluations' },
+        },
+        {
+          path: 'dean/analytics',
+          name: 'dean-analytics',
+          component: AnalyticsPage,
+          meta: { roles: ['dean'], title: 'Analytics' },
+        },
         {
           // Every role; reached from the bell panel (not in the side nav).
           path: 'notifications',
           name: 'notifications',
           component: () => import('@/views/NotificationsPage.vue'),
-          meta: { title: 'Notifications' },
+          meta: { title: 'Notifications', everyYear: true },
         },
         {
           path: 'student/evaluation',

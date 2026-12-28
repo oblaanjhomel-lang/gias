@@ -7,16 +7,23 @@ import ReturnRegistrationDialog from '@/components/ReturnRegistrationDialog.vue'
 import { errorMessage, validationErrors } from '@/lib/apiErrors'
 import { useApprovalsStore } from '@/stores/approvals'
 import { useAuthStore } from '@/stores/auth'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import type { ApprovalStatus, ApprovalTab, PartnerDocument } from '@/types/approvals'
 
 /** /admin/approvals (partners + students) and /coordinator/approvals (own program's students). */
 const auth = useAuthStore()
 const store = useApprovalsStore()
-const isAdmin = computed(() => auth.role === 'admin')
+/** A past school year: its students, view only. Partner registrations don't belong to a year. */
+const years = useViewedYearStore()
+/** Admin, or a dean (limited to their institute). */
+const isAdmin = computed(() => auth.isAdminLevel)
+
+const showTabs = computed(() => isAdmin.value && !years.isPast)
 
 onMounted(() => {
   store.$reset()
-  store.tab = isAdmin.value ? 'partners' : 'students'
+  store.tab = showTabs.value ? 'partners' : 'students'
+  if (years.isPast) store.status = 'approved'
   void store.fetch()
   void store.refreshCounts()
 })
@@ -59,7 +66,7 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
 // Pending / Returned filter and search
 
 const filters: { value: ApprovalStatus; label: string }[] = [
-  { value: 'pending', label: 'Pending' },
+  years.isPast ? { value: 'approved', label: 'Approved' } : { value: 'pending', label: 'Pending' },
   { value: 'rejected', label: 'Returned' },
 ]
 
@@ -151,6 +158,7 @@ const rows = computed(() => (store.tab === 'students' ? store.students : store.p
 
 const emptyMessage = computed(() => {
   if (store.search.trim()) return 'No registrations match your search.'
+  if (store.status === 'approved') return 'No students this school year.'
   return store.status === 'pending' ? 'No pending registrations.' : 'No returned registrations.'
 })
 </script>
@@ -164,9 +172,13 @@ const emptyMessage = computed(() => {
           {{ isAdmin ? 'Approvals' : 'Student approvals' }}
         </h1>
         <p class="mt-1 max-w-2xl text-sm text-ink/70">
-          <template v-if="isAdmin">
-            Review self-registered Industry Partners and Students. Approved accounts can sign in
-            right away.
+          <template v-if="years.isPast">
+            Students who registered for {{ years.pastLabel }}, or were placed that year.
+          </template>
+          <template v-else-if="isAdmin">
+            Review self-registered Industry Partners and
+            {{ auth.user?.institute ? `${auth.user.institute.code} students` : 'Students' }}.
+            Approved accounts can sign in right away.
           </template>
           <template v-else>
             Review students who registered for your program. Approved students can sign in right
@@ -174,7 +186,10 @@ const emptyMessage = computed(() => {
           </template>
         </p>
       </div>
-      <p class="font-mono text-sm font-medium tracking-[0.08em] text-accent-ink uppercase">
+      <p
+        v-if="!years.isPast"
+        class="font-mono text-sm font-medium tracking-[0.08em] text-accent-ink uppercase"
+      >
         {{ pendingCount }} pending
       </p>
     </div>
@@ -216,7 +231,7 @@ const emptyMessage = computed(() => {
 
     <!-- Kind tabs (admin) -->
     <div
-      v-if="isAdmin"
+      v-if="showTabs"
       role="tablist"
       aria-label="Registration type"
       class="flex gap-6 border-b border-ink/10"
@@ -245,8 +260,8 @@ const emptyMessage = computed(() => {
 
     <div
       id="approvals-panel"
-      :role="isAdmin ? 'tabpanel' : undefined"
-      :aria-labelledby="isAdmin ? `approvals-tab-${store.tab}` : undefined"
+      :role="showTabs ? 'tabpanel' : undefined"
+      :aria-labelledby="showTabs ? `approvals-tab-${store.tab}` : undefined"
       class="space-y-4"
     >
       <!-- Filter + search -->
@@ -312,6 +327,7 @@ const emptyMessage = computed(() => {
             v-for="row in store.students"
             :key="row.id"
             :student="row"
+            :view-only="years.isPast"
             :outcome="store.outcomes[row.id]"
             :busy="busyId === row.id"
             @approve="approve(row.id, row.name)"

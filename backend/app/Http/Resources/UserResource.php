@@ -26,6 +26,12 @@ class UserResource extends JsonResource
                 'id' => $this->program->id,
                 'code' => $this->program->code,
                 'name' => $this->program->name,
+                'placement_method' => $this->program->placement_method->value,
+            ] : null,
+            'institute' => $this->institute ? [
+                'id' => $this->institute->id,
+                'code' => $this->institute->code,
+                'name' => $this->institute->name,
             ] : null,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
         ];

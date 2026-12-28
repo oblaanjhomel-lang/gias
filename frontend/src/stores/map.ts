@@ -3,14 +3,18 @@ import * as checkInApi from '@/api/checkIn'
 import * as mapApi from '@/api/map'
 import * as programsApi from '@/api/programs'
 import { errorMessage } from '@/lib/apiErrors'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import type { Program } from '@/types/accounts'
 import type { Role } from '@/types/auth'
 import type { CheckInSettings } from '@/types/checkIn'
 import type {
+  HeatMetric,
+  HeatPoint,
   LatLng,
   MapConfig,
   MapFilters,
   MapSummary,
+  MapView,
   NearbyPartner,
   PartnerFeature,
   Saturation,
@@ -20,6 +24,7 @@ import { SATURATIONS } from '@/types/map'
 
 /** Drops responses from superseded feature requests (fast filter clicks). */
 let latestFeatures = 0
+let latestSummary = 0
 
 export const useMapStore = defineStore('map', {
   state: () => ({
@@ -35,6 +40,8 @@ export const useMapStore = defineStore('map', {
     home: null as LatLng | null,
 
     filters: { programId: null, province: '', saturation: [...SATURATIONS] } as MapFilters,
+    view: 'pins' as MapView,
+    heatMetric: 'partners' as HeatMetric,
     showCoverage: false,
     radiusKm: 25,
 
@@ -74,6 +81,19 @@ export const useMapStore = defineStore('map', {
             b.properties.filled - a.properties.filled ||
             a.properties.company_name.localeCompare(b.properties.company_name),
         ),
+
+    /**
+     * Heat of each approved partner that matches the filters. Pending partners add none:
+     * they can't host interns yet. In a past school year: every partner that hosted interns.
+     */
+    heatPoints: (state): HeatPoint[] =>
+      state.features.flatMap(({ geometry, properties: p }) => {
+        const weight = { partners: 1, interns: p.filled, open_slots: p.open }[state.heatMetric]
+        const counts = p.status === 'active' || p.saturation === 'past'
+        if (!geometry || !counts || weight <= 0) return []
+        const [lng, lat] = geometry.coordinates
+        return [{ lat, lng, weight }]
+      }),
   },
 
   actions: {
@@ -94,10 +114,14 @@ export const useMapStore = defineStore('map', {
         }
 
         const tasks: Promise<unknown>[] = [this.fetchFeatures(true)]
-        if (role === 'admin' || role === 'coordinator') {
+        const adminLevel = role === 'admin' || role === 'dean'
+        if (adminLevel || role === 'coordinator') {
           tasks.push(this.fetchSummary(true), this.loadPrograms())
         }
-        if (role === 'admin') tasks.push(this.fetchUnlocated(true), this.fetchCheckInSettings())
+        if (!useViewedYearStore().isPast) {
+          if (adminLevel) tasks.push(this.fetchUnlocated(true))
+          if (role === 'admin') tasks.push(this.fetchCheckInSettings())
+        }
         if (role === 'student') tasks.push(this.fetchNearby(true))
         await Promise.all(tasks)
       } catch (e) {
@@ -126,8 +150,10 @@ export const useMapStore = defineStore('map', {
     },
 
     async fetchSummary(rethrow = false): Promise<void> {
+      const request = ++latestSummary
       try {
-        this.summary = await mapApi.getSummary(this.radiusKm)
+        const summary = await mapApi.getSummary(this.radiusKm)
+        if (request === latestSummary) this.summary = summary
       } catch (e) {
         if (rethrow) throw e
       }
@@ -153,7 +179,10 @@ export const useMapStore = defineStore('map', {
     },
 
     async loadPrograms(): Promise<void> {
-      if (this.programs.length === 0) this.programs = await programsApi.list()
+      if (this.programs.length > 0) return
+      this.programs = await (this.role === 'coordinator'
+        ? programsApi.list()
+        : programsApi.listManaged())
     },
 
     // Filters
@@ -221,8 +250,9 @@ export const useMapStore = defineStore('map', {
         this.pendingMove = null
 
         // A new location changes the "needs location" list and coverage.
-        if (this.role === 'admin') void this.fetchUnlocated()
-        if (this.role === 'admin' || this.role === 'coordinator') void this.fetchSummary()
+        const adminLevel = this.role === 'admin' || this.role === 'dean'
+        if (adminLevel) void this.fetchUnlocated()
+        if (adminLevel || this.role === 'coordinator') void this.fetchSummary()
         return true
       } catch (e) {
         this.saveError = errorMessage(e, 'Could not save the location.')

@@ -7,20 +7,26 @@ import RequiredHoursCard from '@/components/monitoring/RequiredHoursCard.vue'
 import { formatDate } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import { useMonitoringStore } from '@/stores/monitoring'
+import { useViewedYearStore } from '@/stores/viewedYear'
 import { PROVINCES, type Program } from '@/types/accounts'
 import type { MonitoringFilter } from '@/types/monitoring'
 
-/** /coordinator/monitoring ("Intern monitoring") and /admin/monitoring ("All deployments"). */
+/** /coordinator/monitoring ("Intern monitoring") and /admin|dean/monitoring ("All deployments"). */
 const auth = useAuthStore()
 const store = useMonitoringStore()
-const isAdmin = computed(() => auth.role === 'admin')
+const years = useViewedYearStore()
+/** Admin, or a dean (limited to their institute). */
+const isAdmin = computed(() => auth.isAdminLevel)
+const allProgramsLabel = computed(() =>
+  auth.user?.institute ? `All ${auth.user.institute.code} programs` : 'All programs',
+)
 
 const programs = ref<Program[]>([])
 
 onMounted(async () => {
   store.$reset()
   void store.load()
-  programs.value = await programsApi.list()
+  programs.value = await (isAdmin.value ? programsApi.listManaged() : programsApi.list())
 })
 
 const requiredHours = computed(() => {
@@ -168,7 +174,7 @@ const th = 'px-4 py-2.5 font-medium'
             v-model="programFilter"
             class="h-10 rounded-md border border-ink/25 bg-white px-2 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand"
           >
-            <option value="">All programs</option>
+            <option value="">{{ allProgramsLabel }}</option>
             <option v-for="p in programs" :key="p.id" :value="String(p.id)">{{ p.code }}</option>
           </select>
           <label for="mon-province" class="sr-only">Province</label>
@@ -296,7 +302,7 @@ const th = 'px-4 py-2.5 font-medium'
     </section>
 
     <RequiredHoursCard
-      v-if="isAdmin"
+      v-if="isAdmin && !years.isPast"
       @saved="
         (m) => {
           store.notice = m

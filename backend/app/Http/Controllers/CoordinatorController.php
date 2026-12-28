@@ -21,7 +21,7 @@ class CoordinatorController extends Controller
 
     public function index(ListAccountsRequest $request): AnonymousResourceCollection
     {
-        $result = $this->coordinatorService->list($request->validated());
+        $result = $this->coordinatorService->list($request->user(), $request->validated());
 
         return CoordinatorResource::collection($result['coordinators'])->additional([
             'meta' => [
@@ -34,7 +34,7 @@ class CoordinatorController extends Controller
 
     public function store(StoreCoordinatorRequest $request): CoordinatorResource
     {
-        return new CoordinatorResource($this->coordinatorService->create($request->validated()));
+        return new CoordinatorResource($this->coordinatorService->create($request->user(), $request->validated()));
     }
 
     public function update(UpdateCoordinatorRequest $request, User $coordinator): CoordinatorResource

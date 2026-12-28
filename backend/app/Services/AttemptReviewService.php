@@ -10,6 +10,8 @@ use App\Models\Assessment;
 use App\Models\AssessmentAttempt;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\SelectedSchoolYear;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -22,8 +24,8 @@ class AttemptReviewService
     public function __construct(private readonly ProgramAccessService $access) {}
 
     /**
-     * One row per active student of the program: their current attempt (any version), or
-     * "not started".
+     * One row per active student of the program (a past school year: its students, archived since or
+     * not): their current attempt (any version), or "not started".
      *
      * @return list<array<string, mixed>>
      */
@@ -31,9 +33,11 @@ class AttemptReviewService
     {
         $this->access->authorize($actor, $assessment->program_id);
 
+        $past = SelectedSchoolYear::past();
         $students = Student::query()
+            ->when($past !== null, fn (Builder $q) => $q->tap(fn (Builder $q) => SelectedSchoolYear::limitStudents($q, $past)))
             ->whereHas('user', fn ($q) => $q->where('role', UserRole::Student)
-                ->where('status', UserStatus::Active)
+                ->whereIn('status', $past === null ? [UserStatus::Active] : [UserStatus::Active, UserStatus::Inactive])
                 ->where('program_id', $assessment->program_id))
             ->with('user')
             ->get()

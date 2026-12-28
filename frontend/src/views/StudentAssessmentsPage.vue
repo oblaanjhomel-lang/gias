@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatDate } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
 import { useStudentAssessmentsStore } from '@/stores/studentAssessments'
 
 /** /student/assessments: the program's skills assessment, with a rules screen before starting. */
@@ -15,10 +16,13 @@ const rulesHeading = ref<HTMLElement | null>(null)
 onMounted(() => store.loadOverview())
 
 const overview = computed(() => store.overview)
+const auth = useAuthStore()
+const byPreference = computed(() => auth.user?.program?.placement_method === 'student_preference')
 
 const statusText = computed(() => {
   const o = overview.value
   if (!o) return ''
+  if (!o.required && !o.attempt) return 'Not needed'
   if (!o.available && !o.attempt) return 'Not available yet'
   if (!o.attempt) return 'Not started'
   if (o.attempt.status === 'in_progress') return 'In progress'
@@ -75,6 +79,24 @@ const primary =
         >Complete the skills assessment to be considered for placement.</strong
       >
       Your OJT Coordinator can only place you after you submit it.
+    </p>
+
+    <p
+      v-if="overview && !overview.required"
+      class="max-w-xl rounded-md border border-brand/30 bg-brand/5 px-4 py-3 text-sm text-ink"
+      data-testid="assessment-not-required"
+    >
+      <strong class="font-semibold">No skills test for you.</strong>
+      <template v-if="byPreference">
+        Your program places students by their own choices: rank up to 3 Industry Partners on
+        <RouterLink to="/student/choices" class="font-medium text-brand underline"
+          >My partner choices</RouterLink
+        >, and your OJT Coordinator places you with your highest choice that has an open slot.
+      </template>
+      <template v-else>
+        Your program places students by random draw: GIAS assigns you to the nearest Industry
+        Partner with an open slot, and your OJT Coordinator confirms it.
+      </template>
     </p>
 
     <p v-if="store.loading && !overview" class="text-sm text-ink/70">Loading…</p>
@@ -175,7 +197,10 @@ const primary =
                 : 'View results'
           }}
         </button>
-        <p v-else class="text-sm text-ink/70">Your OJT Coordinator hasn’t published it yet.</p>
+        <p v-else-if="overview.required" class="text-sm text-ink/70">
+          Your OJT Coordinator hasn’t published it yet.
+        </p>
+        <p v-else class="text-sm text-ink/70">Not needed for your program.</p>
       </div>
     </section>
   </div>

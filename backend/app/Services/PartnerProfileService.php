@@ -18,12 +18,12 @@ class PartnerProfileService
     // Accepted programs
 
     /**
-     * @return list<array{id: int, code: string, name: string}>
+     * @return list<array{id: int, code: string, name: string, placement_method: string}>
      */
     public function programs(User $partnerUser): array
     {
         return $this->profile($partnerUser)->programs()->orderBy('code')->get()
-            ->map(fn (Program $p) => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name])
+            ->map(fn (Program $p) => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name, 'placement_method' => $p->placement_method->value])
             ->all();
     }
 

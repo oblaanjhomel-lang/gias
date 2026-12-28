@@ -16,7 +16,9 @@ const props = defineProps<{
   partner?: PartnerApproval
   /** Set right after an action; the card stays until the list refreshes. */
   outcome?: ApprovalOutcome
-  busy: boolean
+  busy?: boolean
+  /** A past school year: no actions. */
+  viewOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -183,7 +185,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
     </div>
 
     <!-- Actions -->
-    <div class="flex shrink-0 flex-col gap-2 sm:w-[132px]">
+    <div v-if="!viewOnly" class="flex shrink-0 flex-col gap-2 sm:w-[132px]">
       <p
         v-if="outcome === 'approved'"
         class="rounded-md bg-brand/10 px-3 py-2.5 text-center text-sm font-medium text-brand"
