@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as checkInApi from '@/api/checkIn'
 import { errorMessage } from '@/lib/apiErrors'
 import {
@@ -33,6 +33,15 @@ type Phase = 'starting' | 'prompt' | 'capture' | 'sending' | 'error'
 
 const video = ref<HTMLVideoElement | null>(null)
 const phase = ref<Phase>('starting')
+
+// Small screens: bring the preview and its instructions into view together.
+const root = ref<HTMLElement | null>(null)
+watch(phase, async (now) => {
+  if (now !== 'prompt') return
+  await nextTick()
+  root.value?.scrollIntoView({ block: 'nearest' })
+})
+
 const error = ref<string | null>(null)
 const hint = ref<string | null>(null)
 const ready = ref(false)
@@ -183,7 +192,7 @@ onBeforeUnmount(stopCamera)
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div ref="root" class="scroll-mt-4 scroll-mb-24 space-y-3">
     <p class="text-sm text-ink/70">
       Checking in for <strong class="text-ink">{{ SLOT_LABELS[slotName] }}</strong
       >. Your time is taken from the server when the selfie is sent.
@@ -191,7 +200,7 @@ onBeforeUnmount(stopCamera)
 
     <div
       v-show="phase !== 'error' && phase !== 'sending'"
-      class="relative mx-auto aspect-[3/4] w-full max-w-xs overflow-hidden rounded-lg bg-ink"
+      class="relative mx-auto aspect-[3/4] w-full max-w-xs overflow-hidden max-lg:max-w-[clamp(12rem,44dvh,20rem)] rounded-lg bg-ink"
     >
       <!-- Mirrored like a mirror; the stored photo is not. -->
       <video

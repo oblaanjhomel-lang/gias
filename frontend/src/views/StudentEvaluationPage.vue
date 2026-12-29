@@ -46,7 +46,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
     <p v-if="loading" class="text-sm text-ink/70">Loading…</p>
 
     <template v-else>
-      <div class="grid gap-5 lg:grid-cols-2">
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section
           v-for="t in EVALUATION_TYPES"
           :key="t.value"
@@ -83,7 +83,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
 
       <section aria-labelledby="final-rating" class="space-y-2">
         <h2 id="final-rating" class="sr-only">Final OJT rating</h2>
-        <div class="grid gap-3 sm:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div :class="card">
             <p :class="label">Supervisor · 70%</p>
             <p class="mt-1 font-mono text-2xl font-medium text-ink">

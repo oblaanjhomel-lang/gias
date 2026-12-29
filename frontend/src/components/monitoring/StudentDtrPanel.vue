@@ -95,6 +95,9 @@ function lockedReason(day: string): string | null {
   return null
 }
 
+/** Can't be filled in and holds no entry: phones show only its date and the reason. */
+const nothingLogged = (day: string) => lockedReason(day) !== null && !byDate.value.get(day)
+
 function isDirty(day: string): boolean {
   const row = rows[day]
   const saved = rowFrom(byDate.value.get(day))
@@ -178,8 +181,10 @@ async function download(): Promise<void> {
   downloading.value = false
 }
 
+const cell =
+  'py-2 pr-2 max-md:p-0 max-md:before:mb-1 max-md:before:block max-md:before:font-mono max-md:before:text-[10.5px] max-md:before:tracking-[0.08em] max-md:before:text-ink/70 max-md:before:uppercase max-md:before:content-[attr(data-label)]'
 const input =
-  'h-10 w-[6.5rem] rounded-md border border-ink/25 px-2 font-mono text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand disabled:bg-ink/[0.04] disabled:text-ink/60'
+  'h-10 w-[6.5rem] max-md:h-11 max-md:w-full rounded-md border border-ink/25 px-2 font-mono text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand disabled:bg-ink/[0.04] disabled:text-ink/60'
 const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70 uppercase'
 </script>
 
@@ -272,15 +277,16 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
           {{ lockedText }}
         </p>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
+        <!-- Phones: each day is a stacked block instead of a wide row. -->
+        <div class="relative overflow-x-auto">
+          <table class="w-full text-left text-sm max-md:block">
             <caption class="sr-only">
               Daily Time Record, week
               {{
                 meta.week.week_number
               }}
             </caption>
-            <thead :class="label">
+            <thead :class="[label, 'max-md:hidden']">
               <tr class="border-b border-ink/10">
                 <th scope="col" class="py-2 pr-3 font-medium">Date</th>
                 <th scope="col" class="py-2 pr-2 font-medium">AM in</th>
@@ -292,16 +298,17 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                 <th scope="col" class="py-2 font-medium"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody class="max-md:block">
               <template v-for="day in days" :key="day">
                 <tr
                   v-if="rows[day]"
-                  class="border-b border-ink/10 align-middle"
+                  class="border-b border-ink/10 align-middle max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-2.5 max-md:px-1 max-md:py-3"
                   :class="day === today ? 'bg-brand/[0.04]' : ''"
                 >
                   <th
                     scope="row"
-                    class="py-2 pr-3 text-left font-normal whitespace-nowrap text-ink"
+                    class="py-2 pr-3 text-left font-normal whitespace-nowrap text-ink max-md:p-0"
+                    :class="nothingLogged(day) ? '' : 'max-md:col-span-2'"
                   >
                     <span class="font-mono text-xs text-ink/70">{{
                       parseDate(day).toLocaleDateString('en-PH', { weekday: 'short' })
@@ -320,7 +327,8 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                   <td
                     v-for="field in ['am_in', 'am_out', 'pm_in', 'pm_out'] as const"
                     :key="field"
-                    class="py-2 pr-2"
+                    :data-label="field.replace('_', ' ')"
+                    :class="[cell, nothingLogged(day) ? 'max-md:hidden' : '']"
                   >
                     <input
                       v-model="rows[day][field]"
@@ -331,10 +339,17 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                       :class="input"
                     />
                   </td>
-                  <td class="py-2 pr-3 text-right font-mono whitespace-nowrap text-ink">
-                    {{ formatMinutes(liveMinutes(rows[day])) }}
+                  <td
+                    class="py-2 pr-3 text-right font-mono whitespace-nowrap text-ink max-md:order-1 max-md:self-center max-md:p-0"
+                    :class="nothingLogged(day) ? 'max-md:hidden' : ''"
+                  >
+                    <span class="font-sans text-ink/70 md:hidden">Hours </span
+                    >{{ formatMinutes(liveMinutes(rows[day])) }}
                   </td>
-                  <td class="py-2 pr-2">
+                  <td
+                    data-label="Remarks"
+                    :class="[cell, 'max-md:col-span-2', nothingLogged(day) ? 'max-md:hidden' : '']"
+                  >
                     <input
                       v-model="rows[day].remarks"
                       type="text"
@@ -345,12 +360,15 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                       class="h-10 w-full min-w-[9rem] rounded-md border border-ink/25 px-2 text-sm text-ink focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-brand disabled:bg-ink/[0.04] disabled:text-ink/60"
                     />
                   </td>
-                  <td class="py-2 whitespace-nowrap">
+                  <td
+                    class="py-2 whitespace-nowrap max-md:p-0"
+                    :class="nothingLogged(day) ? 'max-md:text-right' : ''"
+                  >
                     <template v-if="lockedReason(day) === null">
                       <button
                         type="button"
                         :disabled="store.savingDate !== null || !isDirty(day)"
-                        class="h-9 rounded-md bg-brand px-3 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
+                        class="h-9 rounded-md bg-brand px-3 text-sm max-md:h-11 max-md:px-5 font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
                         :aria-label="`Save ${formatDate(day)}`"
                         @click="save(day)"
                       >
@@ -360,7 +378,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                         v-if="byDate.get(day)"
                         type="button"
                         :disabled="store.savingDate !== null"
-                        class="ml-1 h-9 rounded-md px-2 text-sm text-ink/75 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+                        class="ml-1 h-9 rounded-md px-2 text-sm max-md:h-11 text-ink/75 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
                         :aria-label="`Clear ${formatDate(day)}`"
                         @click="clear(day)"
                       >
@@ -370,8 +388,8 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                     <span v-else class="text-xs text-ink/60">{{ lockedReason(day) }}</span>
                   </td>
                 </tr>
-                <tr v-if="byDate.get(day)?.flag_note">
-                  <td colspan="8" class="pb-2">
+                <tr v-if="byDate.get(day)?.flag_note" class="max-md:block">
+                  <td colspan="8" class="pb-2 max-md:block">
                     <p
                       class="rounded-md border-l-[3px] border-red-700 bg-red-50 px-3 py-2 text-sm text-ink"
                     >
@@ -383,8 +401,8 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                     </p>
                   </td>
                 </tr>
-                <tr v-if="rowErrors[day]">
-                  <td colspan="8" class="pb-2">
+                <tr v-if="rowErrors[day]" class="max-md:block">
+                  <td colspan="8" class="pb-2 max-md:block">
                     <p role="alert" class="text-sm text-red-700">
                       {{ formatDate(day) }}: {{ rowErrors[day] }}
                     </p>

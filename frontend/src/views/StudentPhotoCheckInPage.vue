@@ -334,7 +334,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
             <p class="mt-0.5 text-ink">{{ returned.review_note }}</p>
           </div>
 
-          <div class="mt-3 grid gap-4 sm:grid-cols-2">
+          <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div v-if="approved" data-testid="approved-selfie" class="flex gap-3">
               <img
                 v-if="photos[approved.id]"
@@ -345,9 +345,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
               <div class="text-sm">
                 <p class="font-medium text-brand">Ready for check-in</p>
                 <p class="text-ink/70">
-                  Approved<template v-if="approved.reviewed_at">
-                    {{ formatDate(approved.reviewed_at) }}</template
-                  >
+                  Approved {{ approved.reviewed_at ? formatDate(approved.reviewed_at) : '' }}
                 </p>
               </div>
             </div>

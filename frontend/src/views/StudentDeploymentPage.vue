@@ -173,7 +173,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
         </p>
       </section>
 
-      <div class="grid gap-5 lg:grid-cols-2">
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <!-- Placement -->
         <section aria-labelledby="placement-title" :class="card">
           <div class="flex items-start justify-between gap-3">
@@ -191,7 +191,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
             {{ deployment.partner.address }}, {{ deployment.partner.city }},
             {{ deployment.partner.province }}
           </p>
-          <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+          <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div>
               <dt :class="label">On-site supervisor</dt>
               <dd class="mt-0.5 text-ink">
@@ -327,7 +327,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
           </button>
         </div>
 
-        <div class="mt-3 overflow-x-auto">
+        <div class="relative mt-3 overflow-x-auto">
           <table class="w-full text-left text-sm">
             <caption class="sr-only">
               Weekly reports
@@ -360,7 +360,7 @@ const label = 'font-mono text-[10.5px] font-medium tracking-[0.08em] text-ink/70
                   <td class="py-2.5 text-right">
                     <button
                       type="button"
-                      class="rounded px-2 py-1 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-brand"
+                      class="rounded px-2 py-1 text-sm font-medium text-brand max-sm:min-h-10 hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-brand"
                       :aria-label="`${canEdit(report) ? 'Edit' : 'View'} week ${report.week_number}`"
                       @click="openReport(report)"
                     >

@@ -115,9 +115,9 @@ async function submit(): Promise<void> {
 const navButton =
   'h-9 w-9 rounded-md border text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 const primary =
-  'h-11 rounded-md bg-brand px-5 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50'
+  'h-11 rounded-md bg-brand px-4 sm:px-5 text-sm font-medium text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50'
 const secondary =
-  'h-11 rounded-md border border-ink/20 px-4 text-sm font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-40'
+  'h-11 rounded-md border border-ink/20 px-3 sm:px-4 text-sm font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-40'
 </script>
 
 <template>
@@ -162,7 +162,9 @@ const secondary =
             {{ store.answeredCount }} of {{ items.length }} answered
           </p>
         </div>
-        <div class="flex items-center gap-4">
+        <div
+          class="flex items-center gap-4 max-sm:w-full max-sm:flex-row-reverse max-sm:justify-between"
+        >
           <p class="min-w-16 text-sm text-ink/70" aria-live="polite">
             <template v-if="store.savingItem !== null">Saving…</template>
             <template v-else-if="store.savedAt"><span class="text-brand">✓ Saved</span></template>
@@ -178,10 +180,10 @@ const secondary =
       </div>
       <p class="sr-only" aria-live="assertive">{{ timerAnnouncement }}</p>
 
-      <div class="grid items-start gap-5 lg:grid-cols-[1fr_240px]">
+      <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_240px]">
         <section
           aria-labelledby="question-title"
-          class="rounded-[9px] border border-ink/10 bg-white p-6"
+          class="rounded-[9px] border border-ink/10 bg-white p-4 sm:p-6"
         >
           <p class="font-mono text-xs text-ink/60">
             Question {{ item.number }} of {{ items.length }}
@@ -217,11 +219,11 @@ const secondary =
             </div>
           </fieldset>
 
-          <div class="mt-6 flex flex-wrap justify-between gap-3">
+          <div class="mt-6 flex flex-wrap justify-between gap-2 sm:gap-3">
             <button type="button" :class="secondary" :disabled="index === 0" @click="go(index - 1)">
               ← Previous
             </button>
-            <div class="flex gap-3">
+            <div class="flex gap-2 sm:gap-3">
               <button
                 v-if="index < items.length - 1"
                 type="button"

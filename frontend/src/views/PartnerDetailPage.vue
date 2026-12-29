@@ -86,7 +86,7 @@ const link =
         <p class="mt-1 text-sm text-ink/70">{{ partner.city }}, {{ partner.province }}</p>
       </header>
 
-      <div class="grid gap-5 lg:grid-cols-2">
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section v-if="years.isPast" :class="card" aria-labelledby="partner-hosted">
           <h2 id="partner-hosted" :class="heading">Interns hosted</h2>
           <p class="mt-2 font-mono text-3xl font-medium text-brand">{{ partner.filled }}</p>
@@ -118,7 +118,7 @@ const link =
 
         <section v-if="partner.contact_person" :class="card" aria-labelledby="partner-contact">
           <h2 id="partner-contact" :class="heading">Contact</h2>
-          <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+          <dl class="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div>
               <dt :class="label">Contact person</dt>
               <dd class="mt-0.5 text-ink">{{ partner.contact_person }}</dd>
@@ -185,7 +185,7 @@ const link =
             otherInterns ? 'None of your students are here now.' : 'No interns here now.'
           }}</template>
         </p>
-        <div v-else class="mt-2 overflow-x-auto">
+        <div v-else class="relative mt-2 overflow-x-auto">
           <table class="w-full text-left text-sm" aria-labelledby="partner-interns">
             <thead class="font-mono text-[11px] tracking-[0.06em] text-ink/70 uppercase">
               <tr>

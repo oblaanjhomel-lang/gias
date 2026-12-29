@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { captureSelfie, loadFaceEngine, openFrontCamera, type FaceEngine } from '@/lib/face'
 import type { FaceCapture } from '@/types/face'
 
@@ -11,6 +11,15 @@ const emit = defineEmits<{ captured: [capture: FaceCapture, previewUrl: string];
 
 const video = ref<HTMLVideoElement | null>(null)
 const phase = ref<'starting' | 'live' | 'error'>('starting')
+
+// Small screens: bring the preview and its instructions into view together.
+const root = ref<HTMLElement | null>(null)
+watch(phase, async (now) => {
+  if (now !== 'live') return
+  await nextTick()
+  root.value?.scrollIntoView({ block: 'nearest' })
+})
+
 const error = ref<string | null>(null)
 const hint = ref<string | null>('Looking for your face…')
 const ready = ref(false)
@@ -97,8 +106,10 @@ function retry(): void {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <div class="relative mx-auto aspect-[3/4] w-full max-w-xs overflow-hidden rounded-lg bg-ink">
+  <div ref="root" class="scroll-mt-4 scroll-mb-24 space-y-3">
+    <div
+      class="relative mx-auto aspect-[3/4] w-full max-w-xs overflow-hidden max-lg:max-w-[clamp(12rem,44dvh,20rem)] rounded-lg bg-ink"
+    >
       <!-- Mirrored like a mirror; the stored photo is not. -->
       <video
         ref="video"

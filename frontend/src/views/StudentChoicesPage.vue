@@ -92,7 +92,7 @@ const iconBtn =
         >
       </p>
 
-      <div v-else class="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div v-else class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <!-- Ranked choices -->
         <section
           class="self-start rounded-[9px] border border-ink/10 bg-white p-5"
@@ -110,7 +110,7 @@ const iconBtn =
             <li
               v-for="(p, i) in store.draftPartners"
               :key="p.id"
-              class="flex items-center gap-3 rounded-md border border-ink/10 px-3 py-2.5"
+              class="flex items-center gap-3 rounded-md border border-ink/10 px-3 py-2.5 max-sm:flex-wrap max-sm:gap-y-1"
             >
               <span
                 class="grid size-9 shrink-0 place-items-center rounded-full bg-brand/10 font-mono text-xs font-semibold text-brand"
@@ -127,7 +127,7 @@ const iconBtn =
                   <template v-else>{{ p.open }} open</template>
                 </span>
               </span>
-              <span class="flex gap-1">
+              <span class="flex gap-1 max-sm:w-full max-sm:justify-end">
                 <button
                   type="button"
                   :class="iconBtn"
