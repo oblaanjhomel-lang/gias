@@ -148,7 +148,7 @@ async function onEmailToggle(event: Event): Promise<void> {
       role="dialog"
       aria-label="Notifications"
       tabindex="-1"
-      class="absolute top-[calc(100%+10px)] right-0 z-[1100] flex w-[392px] flex-col overflow-hidden rounded-[10px] border border-ink/10 bg-white shadow-xl focus:outline-none"
+      class="absolute top-[calc(100%+10px)] right-0 z-[1100] flex w-[392px] flex-col max-sm:fixed max-sm:inset-x-3 max-sm:top-[4.25rem] max-sm:w-auto overflow-hidden rounded-[10px] border border-ink/10 bg-white shadow-xl focus:outline-none"
     >
       <div class="flex items-center justify-between border-b border-ink/10 px-4 pt-4 pb-3">
         <h2 class="font-serif text-lg font-semibold text-ink">Notifications</h2>

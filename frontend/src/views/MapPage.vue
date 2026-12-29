@@ -96,9 +96,12 @@ const barButton =
 </script>
 
 <template>
-  <div class="flex h-full min-h-0">
+  <!-- Phones: the map on top, the panel scrolls below it. -->
+  <div class="flex h-full min-h-0 max-lg:flex-col-reverse">
     <!-- Panel -->
-    <aside class="w-[300px] shrink-0 overflow-y-auto border-r border-ink/10 bg-white">
+    <aside
+      class="overflow-y-auto border-ink/10 bg-white max-lg:min-h-0 max-lg:flex-1 max-lg:border-t max-lg:pb-20 lg:w-[300px] lg:shrink-0 lg:border-r"
+    >
       <!-- Skeleton -->
       <div v-if="store.loading && !store.config" class="space-y-4 p-5" aria-hidden="true">
         <div class="h-3 w-2/3 animate-pulse rounded bg-ink/10" />
@@ -137,7 +140,10 @@ const barButton =
     </aside>
 
     <!-- Map -->
-    <section class="relative min-w-0 flex-1 bg-canvas" aria-label="Map">
+    <section
+      class="relative min-w-0 bg-canvas max-lg:h-[45%] max-lg:shrink-0 lg:flex-1"
+      aria-label="Map"
+    >
       <div
         v-if="!store.config"
         class="absolute inset-0 grid place-items-center"

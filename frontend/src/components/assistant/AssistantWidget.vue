@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
 })
 
 const iconButton =
-  'rounded-md px-2 py-1 text-xs font-medium text-white/90 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white'
+  'rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-white/90 max-sm:py-2 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white'
 </script>
 
 <template>
@@ -155,11 +155,13 @@ const iconButton =
       ref="panel"
       role="dialog"
       aria-label="GIAS Assistant"
-      class="flex h-[min(560px,calc(100vh-6.5rem))] w-[min(380px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-xl border border-ink/10 bg-white shadow-2xl"
+      class="flex h-[min(560px,calc(100dvh-6.5rem))] w-[min(380px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-xl border border-ink/10 bg-white shadow-2xl"
       @keydown="onPanelKeydown"
     >
       <header class="flex items-center justify-between gap-2 bg-brand px-4 py-3 text-white">
-        <h2 class="font-serif text-[17px] font-semibold">GIAS Assistant</h2>
+        <h2 class="font-serif text-[17px] font-semibold whitespace-nowrap max-sm:text-[15px]">
+          GIAS Assistant
+        </h2>
         <div class="flex items-center gap-1">
           <button type="button" :class="iconButton" @click="newChat">New chat</button>
           <button

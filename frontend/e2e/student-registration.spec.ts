@@ -108,5 +108,5 @@ test('a student registers, the coordinator returns it and then approves it, and 
   // Now the student signs in to their home.
   await signIn(page)
   await expect(page).toHaveURL(/\/student$/)
-  await expect(page.getByText(STUDENT.name).first()).toBeVisible()
+  await expect(page.getByRole('banner').getByText(STUDENT.name)).toBeVisible()
 })

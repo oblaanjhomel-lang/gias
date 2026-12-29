@@ -27,6 +27,15 @@
   }
 }
 
+/* iPhones zoom the page when a focused field's text is smaller than 16px. */
+@media (max-width: 63.99rem) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* GIS map (Leaflet). Markers are L.divIcon with className "gias-marker". */
 @layer components {
   .gias-marker {
